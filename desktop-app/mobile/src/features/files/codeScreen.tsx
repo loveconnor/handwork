@@ -4,9 +4,10 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ClothHeader } from "@/ui/Cloth";
 import { GradualBlur } from "@/ui/GradualBlur";
 import { Icon, type IconName } from "@/ui/Icon";
-import { themedStyles, useColors, type Palette } from "@/ui/theme";
+import { FONTS, themedStyles, useColors, type Palette } from "@/ui/theme";
 
 /** iOS 26 and later draw their own scroll edge effect under bars. */
 const SCROLL_EDGE_EFFECTS =
@@ -20,7 +21,7 @@ const SEARCH_BAR_REACH = 44 + HEADER_FADE;
 
 /**
  * No blur from iOS, for a transparent native header over a screen that draws
- * its own gradual one under it (see SessionFrame and HeaderBlur): neither the
+ * its own cloth under it (see SessionFrame and HeaderCloth): neither the
  * header's material, which ends in a hard edge, nor iOS's edge effects, which
  * since iOS 27 no longer fade out gradually.
  */
@@ -29,16 +30,16 @@ export const HEADER_OWN_BLUR: NativeStackNavigationOptions = SCROLL_EDGE_EFFECTS
   : {};
 
 /**
- * The gradual blur under a transparent native header, reaching a little past
- * it. Render it after the screen's content.
+ * The cloth under a transparent native header, its fringe hanging a little
+ * past it. Render it after the screen's content, which scrolls away under it.
  */
-export function HeaderBlur({ color }: { color: string }) {
+export function HeaderCloth() {
   const height = useHeaderHeight();
-  return <GradualBlur edge="top" height={height + HEADER_FADE} color={color} />;
+  return <ClothHeader height={height} />;
 }
 
 /**
- * Each screen of a modal's own stack: its content, then the header's blur
+ * Each screen of a modal's own stack: its content, then the header's cloth
  * and, where iOS puts the header's search bar at the bottom, one under it.
  */
 export function sheetScreenLayout(color: string) {
@@ -69,7 +70,7 @@ function SheetScreen({
   return (
     <>
       {children}
-      <HeaderBlur color={color} />
+      <HeaderCloth />
       {SCROLL_EDGE_EFFECTS && searchBar ? <SearchBarBlur color={color} /> : null}
     </>
   );
@@ -84,7 +85,7 @@ function SearchBarBlur({ color }: { color: string }) {
 
 /**
  * The file and diff screens: native modals with a transparent native header
- * that the code scrolls under, blurred as it goes by a HeaderBlur of their own. Their content pads itself
+ * that the code scrolls under, beneath a HeaderCloth of their own. Their content pads itself
  * below the header through iOS's automatic
  * insets, so lists there set `contentInsetAdjustmentBehavior="automatic"`.
  */
@@ -96,7 +97,7 @@ export const codeScreenOptions = (colors: Palette): NativeStackNavigationOptions
   headerShown: true,
   headerTransparent: true,
   headerShadowVisible: false,
-  headerTintColor: colors.content,
+  headerTintColor: colors.onSea,
   headerBackVisible: false,
   ...HEADER_OWN_BLUR,
   contentStyle: { backgroundColor: colors.sheet },
@@ -106,15 +107,15 @@ export const codeScreenOptions = (colors: Palette): NativeStackNavigationOptions
  * The screens of a modal with a stack of its own, as settings and the project
  * picker are: a transparent native header over the sheet's colour, which the
  * stack would otherwise cover in the page's darker one. Pair it with
- * `sheetScreenLayout` for the header's blur.
+ * `sheetScreenLayout` for the header's cloth.
  */
 export const modalStackOptions = (colors: Palette): NativeStackNavigationOptions => ({
   headerShown: true,
   headerTransparent: true,
   headerShadowVisible: false,
-  headerTintColor: colors.content,
+  headerTintColor: colors.onSea,
   headerBackButtonDisplayMode: "minimal",
-  headerTitleStyle: { fontWeight: "600" },
+  headerTitleStyle: { fontFamily: FONTS.semibold, fontSize: 17, color: colors.onSea },
   ...HEADER_OWN_BLUR,
   contentStyle: { backgroundColor: colors.sheet },
 });
@@ -137,7 +138,7 @@ export function CodeHeaderTitle({
   name: string;
   children: ReactNode;
 }) {
-  const styles = useStyles();
+  const styles = useStyles("sea");
   return (
     <View style={styles.title}>
       <Text style={styles.name} numberOfLines={1}>
@@ -150,7 +151,7 @@ export function CodeHeaderTitle({
   );
 }
 
-/** An icon button for the native header; `on` turns it the accent, for a toggle. */
+/** An icon button for the native header; `on` lights it, for a toggle. */
 export function HeaderButton({
   icon,
   label,
@@ -162,8 +163,8 @@ export function HeaderButton({
   onPress: () => void;
   on?: boolean;
 }) {
-  const colors = useColors();
-  const styles = useStyles();
+  const colors = useColors("sea");
+  const styles = useStyles("sea");
   return (
     <Pressable
       accessibilityRole="button"
@@ -171,9 +172,9 @@ export function HeaderButton({
       accessibilityState={on === undefined ? undefined : { selected: on }}
       hitSlop={8}
       onPress={onPress}
-      style={styles.button}
+      style={[styles.button, on && styles.on]}
     >
-      <Icon name={icon} size={20} color={on ? colors.accent : colors.content} />
+      <Icon name={icon} size={20} color={colors.content} />
     </Pressable>
   );
 }
@@ -209,5 +210,9 @@ const useStyles = themedStyles((colors) => ({
     height: 36,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 18,
+  },
+  on: {
+    backgroundColor: colors.thumb,
   },
 }));

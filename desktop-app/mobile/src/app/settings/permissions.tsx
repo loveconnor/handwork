@@ -1,16 +1,18 @@
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 
-import { ACCESS_MODES, accessMode } from "@/features/models/access";
+import { ACCESS_MODES, accessMode, accessReach } from "@/features/models/access";
+import { AccessRow, FULL_ACCESS } from "@/features/models/AccessRow";
 import type { RuntimeMode } from "@/features/models/types";
 import { useDefaultModels } from "@/features/settings/defaultModel";
-import { SettingsPage } from "@/features/settings/SettingsUI";
+import { Reach } from "@/features/settings/SettingsArt";
+import { Hero } from "@/features/settings/SettingsHero";
+import { DesktopRow, SettingsPage } from "@/features/settings/SettingsUI";
 import { projectForRoute } from "@/features/workspace/routing";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
-import { Icon } from "@/ui/Icon";
-import { themedStyles, useColors } from "@/ui/theme";
+import { LitRow, Note, SectionHeading, Tray } from "@/ui/Tray";
+import { themedStyles, useColors, withAlpha } from "@/ui/theme";
 
 // Permissions, after the desktop's access picker: the mode new sessions from
 // this phone start with. Left to the desktop, they start with its own.
@@ -31,130 +33,68 @@ export default function PermissionsScreen() {
     setRuntimeMode(mode);
   };
 
+  const inUse = accessMode(chosen ?? project?.defaultRuntimeMode);
   return (
-    <SettingsPage>
-      <Text style={styles.heading}>New sessions start with</Text>
-      <View style={styles.list}>
-        {ACCESS_MODES.map((mode, index) => {
-          const selected = mode.id === chosen;
-          // Full access shows in amber, as on desktop.
-          const tint =
-            mode.id === "full-access" ? colors.caution : colors.content;
-          return (
-            <Fragment key={mode.id}>
-              {index > 0 ? <View style={styles.divider} /> : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={mode.label}
-                accessibilityHint={mode.hint}
-                onPress={() => pick(mode.id)}
-                style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-              >
-                <View style={styles.icon}>
-                  <Icon name={mode.icon} size={18} color={tint} />
-                </View>
-                <View style={styles.text}>
-                  <Text style={[styles.label, { color: tint }]}>
-                    {mode.label}
-                  </Text>
-                  <Text style={styles.hint}>{mode.hint}</Text>
-                </View>
-                {selected ? (
-                  <Icon name="check" size={18} color={colors.accent} />
-                ) : null}
-              </Pressable>
-            </Fragment>
-          );
-        })}
-      </View>
-
-      <Text style={styles.note}>
-        {chosen
-          ? "Sessions you have already started keep their own permissions."
-          : `New sessions use the permissions set on the desktop${desktopMode ? `, ${desktopMode}` : ""}.`}
-      </Text>
-
-      {/* Only once a mode is picked: until then the desktop's is in use. */}
-      {chosen ? (
-        <Pressable
-          accessibilityRole="button"
+    <SettingsPage
+      hero={
+        <Hero
+          // Kept whole: "Auto-accept" breaks badly at its hyphen.
+          title={inUse.label.replace("-", "\u2011")}
+          subtitle={inUse.hint}
+          beside={
+            <View style={styles.reach}>
+              <Reach
+                reach={accessReach(inUse.id)}
+                icon={inUse.icon}
+                size={266}
+                color={colors.onSea}
+                rest={withAlpha(colors.onSea, 0.2)}
+              />
+            </View>
+          }
+        />
+      }
+    >
+      <Tray>
+        <LitRow
+          lit={!chosen}
+          label="Same as desktop"
+          role="radio"
           onPress={() => pick(null)}
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Icon name="computer" size={18} color={colors.content} />
-          <Text style={styles.buttonLabel}>Use desktop default</Text>
-        </Pressable>
-      ) : null}
+          <DesktopRow detail={desktopMode ? `${desktopMode}, as set there.` : "Whatever is set there."} />
+        </LitRow>
+      </Tray>
+      <SectionHeading>Or always start with</SectionHeading>
+      <Tray>
+        {ACCESS_MODES.map((mode) => (
+          <LitRow
+            key={mode.id}
+            lit={mode.id === chosen}
+            color={mode.id === "full-access" ? FULL_ACCESS : undefined}
+            label={mode.label}
+            hint={mode.hint}
+            role="radio"
+            onPress={() => pick(mode.id)}
+            style={styles.row}
+          >
+            <AccessRow mode={mode} />
+          </LitRow>
+        ))}
+      </Tray>
+      <Note>Sessions you have already started keep their own permissions.</Note>
     </SettingsPage>
   );
 }
 
-const useStyles = themedStyles((colors) => ({
-  heading: {
-    color: colors.muted,
-    fontSize: 15,
-    marginTop: 20,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  // Icons in line with the heading over them, as on Providers.
-  list: {
-    marginLeft: -4,
-    paddingRight: 4,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.stroke,
+const useStyles = themedStyles(() => ({
+  reach: {
+    position: "absolute",
+    top: 30,
+    right: -100,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 52,
-    paddingVertical: 10,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  icon: {
-    width: 36,
-    marginRight: 4,
-    alignItems: "center",
-  },
-  text: {
-    flex: 1,
-    gap: 2,
-    marginRight: 8,
-  },
-  label: {
-    fontSize: 17,
-  },
-  hint: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  note: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-    marginHorizontal: 4,
-  },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 50,
-    marginTop: 24,
-    borderRadius: 25,
-    borderCurve: "continuous",
-    backgroundColor: colors.surface,
-  },
-  buttonLabel: {
-    color: colors.content,
-    fontSize: 17,
-    fontWeight: "500",
+    alignItems: "flex-start",
+    paddingVertical: 11,
   },
 }));

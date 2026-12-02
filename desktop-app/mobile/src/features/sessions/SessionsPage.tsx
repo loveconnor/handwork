@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 
+import { MONO } from "@/features/changes/diffTheme";
 import { FileSearchBar, SEARCH_BAR } from "@/features/files/FileSearchBar";
 import type { Harness, SessionSummary, Worktree } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
@@ -71,6 +72,14 @@ export function SessionsPage({
   if (filter.harness && !harnesses.includes(filter.harness)) harnesses.push(filter.harness);
   const narrowed = !!needle || filter !== NO_FILTER || !!worktree;
 
+  // What counts as today, read again each time the page comes into view.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const read = setTimeout(() => setNow(Date.now()));
+    return () => clearTimeout(read);
+  }, [active]);
+
   const actions = useSessionActions(() => {});
   const { closeOpenRow } = actions;
   useEffect(() => {
@@ -99,16 +108,28 @@ export function SessionsPage({
   );
   const removingId = actions.removing?.id;
   const { arriving, moving } = arrivals;
+  // The day each run of sessions was last worked in, over its first.
+  const headings = useMemo(() => {
+    const firsts = new Map<string, string>();
+    let last: string | null = null;
+    for (const session of arrivals.sessions) {
+      const day = session.busy ? "Working now" : dayOf(session.updatedAt, now);
+      if (day !== last) firsts.set(session.id, day);
+      last = day;
+    }
+    return firsts;
+  }, [arrivals.sessions, now]);
   const renderItem = useCallback(
     ({ item }: { item: SessionSummary }) => (
       <SessionRow
         session={item}
         removing={removingId === item.id}
         arriving={arriving.has(item.id)}
+        heading={headings.get(item.id)}
         handlers={handlers}
       />
     ),
-    [removingId, arriving, handlers],
+    [removingId, arriving, handlers, headings],
   );
 
   return (
@@ -127,7 +148,6 @@ export function SessionsPage({
           extraData={moving}
           keyExtractor={(session) => session.id}
           renderItem={renderItem}
-          ItemSeparatorComponent={Divider}
           ListEmptyComponent={
             pages ? (
               <Text style={styles.empty}>
@@ -136,7 +156,11 @@ export function SessionsPage({
             ) : null
           }
           ListFooterComponent={
-            pages?.loadingMore ? <ActivityIndicator style={styles.more} color={colors.muted} /> : null
+            pages?.loadingMore ? (
+              <ActivityIndicator style={styles.more} color={colors.muted} />
+            ) : visible.length && !pages?.hasMore ? (
+              <Selvage count={visible.length} />
+            ) : null
           }
           onScrollBeginDrag={closeOpenRow}
           onEndReached={pages?.loadMore}
@@ -163,6 +187,43 @@ export function SessionsPage({
   );
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Which run of days a time falls in, as the list is headed. */
+function dayOf(time: number, now: number) {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  if (time >= today) return "Today";
+  if (time >= today - DAY) return "Yesterday";
+  if (time >= today - 6 * DAY) return "This week";
+  if (time >= today - 29 * DAY) return "This month";
+  return "Earlier";
+}
+
+/** The list's finished edge: a woven selvage, and how many it holds. */
+function Selvage({ count }: { count: number }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.selvage} accessibilityLabel={`${count} ${count === 1 ? "session" : "sessions"}`}>
+      <Stitching />
+      <Text style={styles.total}>
+        {count} {count === 1 ? "session" : "sessions"}
+      </Text>
+      <Stitching />
+    </View>
+  );
+}
+
+function Stitching() {
+  const styles = useStyles();
+  return (
+    <View style={styles.stitching}>
+      {Array.from({ length: 6 }, (_, index) => (
+        <View key={index} style={[styles.stitch, index % 2 ? styles.across : null, { opacity: 0.35 + index * 0.1 }]} />
+      ))}
+    </View>
+  );
+}
+
 /**
  * Whether a session works in `worktree`; any does without one. An older
  * desktop doesn't say where a session works, so it goes by the branch, which
@@ -178,12 +239,6 @@ function samePath(a: string, b: string) {
   return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }
 
-/** A hairline between cards, inset to their text. */
-function Divider() {
-  const styles = useStyles();
-  return <View style={styles.divider} />;
-}
-
 type RowHandlers = {
   open: (session: SessionSummary) => void;
   showActions: (session: SessionSummary) => void;
@@ -197,14 +252,18 @@ const SessionRow = memo(function SessionRow({
   session,
   removing,
   arriving,
+  heading,
   handlers,
 }: {
   session: SessionSummary;
   removing: boolean;
   arriving: boolean;
+  /** Over the first of a day's sessions. */
+  heading?: string;
   handlers: RowHandlers;
 }) {
-  return (
+  const styles = useStyles();
+  const card = (
     <SessionCard
       session={session}
       detailed
@@ -217,6 +276,15 @@ const SessionRow = memo(function SessionRow({
       exiting={removing ? FadeOut.duration(REMOVE_MS * 0.6) : undefined}
     />
   );
+  if (!heading) return card;
+  return (
+    <View>
+      <Text accessibilityRole="header" style={styles.day}>
+        {heading}
+      </Text>
+      {card}
+    </View>
+  );
 });
 
 const useStyles = themedStyles((colors) => ({
@@ -224,7 +292,43 @@ const useStyles = themedStyles((colors) => ({
     flex: 1,
   },
   list: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
+  },
+  day: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    marginTop: 14,
+    marginBottom: 8,
+    marginHorizontal: 6,
+  },
+  selvage: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 22,
+  },
+  stitching: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  stitch: {
+    width: 6,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: colors.faint,
+  },
+  across: {
+    width: 2,
+    height: 6,
+  },
+  total: {
+    color: colors.faint,
+    fontSize: 12,
+    fontFamily: MONO,
   },
   empty: {
     paddingHorizontal: 14,
@@ -234,10 +338,5 @@ const useStyles = themedStyles((colors) => ({
   },
   more: {
     paddingVertical: 16,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: 14,
-    backgroundColor: colors.stroke,
   },
 }));

@@ -1,7 +1,6 @@
 import * as Haptics from "expo-haptics";
 import {
-  Children,
-  Fragment,
+  use,
   useState,
   type ReactElement,
   type ReactNode,
@@ -11,24 +10,30 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
+import Animated, { ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MonoMascot } from "@/features/mascots/PixelMascot";
 import { ProjectMascot } from "@/features/mascots/ProjectMascot";
-import { SettingsRow } from "@/features/settings/SettingsUI";
+import { Crowd } from "@/features/settings/SettingsArt";
+import { Hero } from "@/features/settings/SettingsHero";
+import type { Project } from "@/features/workspace/types";
 import { GradualBlur } from "@/ui/GradualBlur";
 import { Icon } from "@/ui/Icon";
 import { LiquidView } from "@/ui/LiquidView";
-import { withAlpha, radii, themedStyles, useColors } from "@/ui/theme";
+import { ClothHeader, FRINGE_REACH } from "@/ui/Cloth";
+import { Key, LitRow, SectionHeading, Tray } from "@/ui/Tray";
+import { blend, OnSurface, themedStyles, useColors } from "@/ui/theme";
 import { useConnection } from "./ConnectionProvider";
 import { connectionStyleSheet } from "./ConnectScreen";
 import { MONOS_ENABLED, type MobileSelection } from "./selection";
 
 /** Room the blur takes past the edge it covers. */
 const FADE = 24;
+/** The cloth the first run's title is on, below the status bar. */
+const CLOTH = 182;
 
 /**
  * The projects and monos the phone shows, picked as cards; only projects
@@ -99,24 +104,28 @@ export function WorkspacePicker({
         contentContainerStyle={{
           paddingTop: editing
             ? androidHeader
-              ? headerHeight + 12
-              : 4
-            : insets.top + 48,
+              ? headerHeight
+              : 0
+            : insets.top + CLOTH + FRINGE_REACH + 16,
           paddingBottom: footer + 16,
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
         }}
       >
-        {/* In Settings the header titles it, as on the other pages. */}
-        {editing ? null : (
-          <>
-            <Text style={styles.title}>Your mobile{"\n"}workspace</Text>
-            <Text style={styles.subtitle}>
-              Pick the {MONOS_ENABLED ? "projects and monos" : "projects"} you
-              want here.{"\n"}You can change this anytime in Settings.
-            </Text>
-          </>
-        )}
-
+        {editing ? (
+          <Hero
+            title={count ? `${count} ${count === 1 ? "project" : "projects"}` : "Nothing yet"}
+            subtitle={count ? "On this phone." : "Pick what you want on this phone."}
+          >
+            <View style={styles.crowd}>
+              <Crowd
+                projects={projects.filter((project) => draft.projectIds.includes(project.id))}
+                color={colors.onSea}
+                size={46}
+                limit={5}
+              />
+            </View>
+          </Hero>
+        ) : null}
         {monos.length ? (
           <Section title="Monos" editing={editing}>
             {monos.map((mono) => (
@@ -148,12 +157,7 @@ export function WorkspacePicker({
                 selected={draft.projectIds.includes(project.id)}
                 onPress={() => toggle("projectIds", project.id)}
                 icon={
-                  <ProjectMascot
-                    project={project.path}
-                    name={project.mascot}
-                    color={project.color}
-                    size={20}
-                  />
+                  <PickMascot project={project} />
                 }
               />
             ))}
@@ -171,7 +175,16 @@ export function WorkspacePicker({
       </ScrollView>
 
       {editing ? null : (
-        <GradualBlur edge="top" height={insets.top + FADE} color={background} />
+        <>
+          <ClothHeader height={insets.top + CLOTH} />
+          <View pointerEvents="none" style={[styles.head, { paddingTop: insets.top + 16 }]}>
+            <Text style={styles.title}>Your mobile{"\n"}workspace</Text>
+            <Text style={styles.subtitle}>
+              Pick the {MONOS_ENABLED ? "projects and monos" : "projects"} you want here.{" "}
+              You can change this anytime in Settings.
+            </Text>
+          </View>
+        </>
       )}
       <GradualBlur edge="bottom" height={footer} color={background} />
 
@@ -186,12 +199,12 @@ export function WorkspacePicker({
           onPress={() => void save()}
           disabled={disabled}
           accessibilityLabel="Save"
-          tintColor={colors.inverseSurface}
+          tintColor={colors.sea}
           style={{ opacity: disabled ? 0.5 : 1 }}
           innerStyle={styles.save}
         >
           {saving ? (
-            <ActivityIndicator color={colors.inverse} />
+            <ActivityIndicator color={colors.onSea} />
           ) : (
             <Text style={styles.saveLabel}>
               {editing
@@ -245,22 +258,29 @@ function Section({
   if (!editing)
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {children}
+        <SectionHeading first>{title}</SectionHeading>
+        <Tray>{children}</Tray>
       </View>
     );
   return (
     <>
-      <Text style={styles.heading}>{title}</Text>
-      <View style={styles.group}>
-        {Children.toArray(children).map((child, index) => (
-          <Fragment key={index}>
-            {index > 0 ? <View style={styles.divider} /> : null}
-            {child}
-          </Fragment>
-        ))}
-      </View>
+      {MONOS_ENABLED ? <SectionHeading first>{title}</SectionHeading> : null}
+      <Tray style={styles.group}>{children}</Tray>
     </>
+  );
+}
+
+/** Drawn in the row, so it is cut out of the cloth when the row is lit. */
+function PickMascot({ project }: { project: Project }) {
+  const colors = useColors();
+  const lit = use(OnSurface) === "sea";
+  return (
+    <ProjectMascot
+      project={project.path}
+      name={project.mascot}
+      color={lit ? colors.content : project.color}
+      size={18}
+    />
   );
 }
 
@@ -277,49 +297,59 @@ function PickCard({
   editing: boolean;
   onPress: () => void;
 }) {
-  const colors = useColors();
-  const styles = useStyles();
   if (editing)
     return (
-      <SettingsRow
-        icon={icon}
-        label={label}
-        showChevron={false}
-        accessory={
-          selected ? (
-            <Icon name="check" size={18} color={colors.accent} />
-          ) : null
-        }
-        onPress={onPress}
-      />
+      <LitRow lit={false} label={label} role="checkbox" checked={selected} onPress={onPress}>
+        <Key icon={icon} />
+        <PickLabel label={label} selected={selected} />
+      </LitRow>
     );
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        selected && styles.cardSelected,
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <View style={styles.cardIcon}>{icon}</View>
+    <LitRow lit={selected} label={label} role="checkbox" onPress={onPress}>
+      <PickBody label={label} icon={icon} selected={selected} />
+    </LitRow>
+  );
+}
+
+/** In Settings, a name and whether it is on the phone. */
+function PickLabel({ label, selected }: { label: string; selected: boolean }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <>
+      <Text style={[styles.cardLabel, !selected && { color: colors.muted }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <View style={[styles.check, selected && styles.checked]}>
+        {selected ? (
+          <Animated.View entering={ZoomIn.springify().damping(14)}>
+            <Icon name="check" size={16} color={colors.onSea} strokeWidth={2.4} />
+          </Animated.View>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function PickBody({
+  label,
+  icon,
+  selected,
+}: {
+  label: string;
+  icon: ReactElement;
+  selected: boolean;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <>
+      <Key icon={icon} />
       <Text style={styles.cardLabel} numberOfLines={1}>
         {label}
       </Text>
-      <View style={[styles.check, selected && styles.checkSelected]}>
-        {selected ? (
-          <Icon
-            name="check"
-            size={12}
-            color={colors.inverse}
-            strokeWidth={2.5}
-          />
-        ) : null}
-      </View>
-    </Pressable>
+      {selected ? <Icon name="check" size={18} color={colors.content} /> : null}
+    </>
   );
 }
 
@@ -329,88 +359,58 @@ const useStyles = themedStyles((colors) => {
     screen: {
       flex: 1,
     },
+    head: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 400,
+      paddingHorizontal: 24,
+    },
     title: {
-      color: colors.content,
-      fontSize: 30,
-      lineHeight: 36,
+      color: colors.onSea,
+      fontSize: 40,
+      lineHeight: 42,
       fontWeight: "600",
-      letterSpacing: -0.5,
-      textAlign: "center",
+      letterSpacing: -1.6,
     },
     subtitle: {
-      color: colors.muted,
-      fontSize: 14,
-      lineHeight: 20,
-      textAlign: "center",
-      marginTop: 12,
-      marginBottom: 36,
-    },
-    // Settings' grouping: a muted heading over a rounded card of rows.
-    heading: {
-      color: colors.muted,
+      color: blend(colors.sea, colors.onSea, 0.84),
       fontSize: 15,
-      marginTop: 20,
-      marginBottom: 8,
-      marginLeft: 16,
+      lineHeight: 21,
+      marginTop: 12,
     },
-    group: {
-      backgroundColor: colors.surface,
-      borderRadius: radii.card,
-      borderCurve: "continuous",
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    // Inset to the rows' labels, past their icons.
-    divider: {
-      height: StyleSheet.hairlineWidth,
-      marginLeft: 40,
-      backgroundColor: colors.stroke,
-    },
-    section: {
-      gap: 8,
-      marginBottom: 32,
-    },
-    sectionTitle: {
-      color: colors.muted,
-      fontSize: 13,
-      fontWeight: "600",
-      marginLeft: 4,
-      marginBottom: 2,
-    },
-    card: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 14,
-      paddingVertical: 12,
-      paddingLeft: 14,
-      paddingRight: 16,
-      borderRadius: radii.pill,
-      backgroundColor: withAlpha(colors.content, 0.04),
-    },
-    cardSelected: {
-      backgroundColor: withAlpha(colors.content, 0.08),
+    crowd: {
+      paddingHorizontal: 26,
+      paddingTop: 34,
+      paddingBottom: 22,
     },
     check: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      borderWidth: 1.5,
-      borderColor: colors.faint,
+      width: 26,
+      height: 26,
+      marginRight: 4,
       alignItems: "center",
       justifyContent: "center",
+      borderRadius: 13,
+      borderWidth: 1.5,
+      borderStyle: "dashed",
+      borderColor: colors.faint,
     },
-    checkSelected: {
-      borderColor: colors.content,
-      backgroundColor: colors.content,
+    checked: {
+      borderWidth: 0,
+      backgroundColor: colors.sea,
     },
-    cardIcon: {
-      width: 28,
-      alignItems: "center",
+    group: {
+      marginBottom: 24,
+    },
+    section: {
+      marginBottom: 28,
     },
     cardLabel: {
       flex: 1,
       color: colors.content,
-      fontSize: 17,
+      fontSize: 16,
+      fontWeight: "500",
     },
     empty: {
       ...connectionStyles.subtitle,
@@ -439,7 +439,7 @@ const useStyles = themedStyles((colors) => {
       justifyContent: "center",
     },
     saveLabel: {
-      color: colors.inverse,
+      color: colors.onSea,
       fontSize: 17,
       fontWeight: "600",
     },

@@ -1,22 +1,18 @@
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { Fragment } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Text } from "react-native";
 
 import { useModelCatalog } from "@/features/models/useModelCatalog";
 import { ProviderLogo } from "@/features/sessions/ProviderLogo";
 import { useDefaultModels } from "@/features/settings/defaultModel";
-import { SettingsPage, SettingsRow } from "@/features/settings/SettingsUI";
+import { Patches } from "@/features/settings/SettingsArt";
+import { Hero } from "@/features/settings/SettingsHero";
+import { DesktopRow, SettingsPage, SettingsRow } from "@/features/settings/SettingsUI";
 import { projectForRoute } from "@/features/workspace/routing";
 import type { Harness } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { Icon } from "@/ui/Icon";
+import { LitRow, Note, SectionHeading, Tray } from "@/ui/Tray";
 import { themedStyles, useColors } from "@/ui/theme";
 
 // Providers, after the desktop's: which provider new sessions from this phone
@@ -46,120 +42,82 @@ export default function ProvidersScreen() {
       params: { harness, ...(project ? { projectId: project.id } : {}) },
     });
 
+  const saved = defaults.harness ? defaults.models[defaults.harness] : undefined;
+  const providers = catalog?.harnesses ?? [];
+  const provider = providers.find((harness) => harness.id === defaults.harness);
   return (
-    <SettingsPage>
-      <Text style={styles.heading}>New sessions start with</Text>
-      <View style={styles.list}>
-        {catalog?.harnesses.map((harness, index) => {
+    <SettingsPage
+      hero={
+        <Hero
+          title={saved?.name ?? provider?.label ?? "Same as desktop"}
+          subtitle={
+            defaults.harness
+              ? `New sessions start with ${provider?.label ?? "this provider"}.`
+              : desktopModel
+                ? `New sessions start with ${desktopModel}.`
+                : "New sessions start as they would there."
+          }
+        >
+          <Patches
+            chosen={defaults.harness}
+            others={providers.map((harness) => harness.id).filter((id) => id !== defaults.harness)}
+          />
+        </Hero>
+      }
+    >
+      <Tray>
+        <LitRow lit={!defaults.harness} label="Same as desktop" role="radio" onPress={useDesktop}>
+          <DesktopRow detail={desktopModel ? `${desktopModel}, as set there.` : "Whatever is set there."} />
+        </LitRow>
+      </Tray>
+
+      <SectionHeading>Or always start with</SectionHeading>
+      <Tray>
+        {providers.map((harness) => {
           const selected = harness.id === defaults.harness;
           const count = countFor(harness.id);
           return (
-            <Fragment key={harness.id}>
-              {index > 0 ? <View style={styles.divider} /> : null}
-              <SettingsRow
-                icon={<ProviderLogo harness={harness.id} size={20} />}
-                label={harness.label}
-                value={
-                  selected
-                    ? defaults.models[harness.id]?.name
-                    : `${count} ${count === 1 ? "model" : "models"}`
-                }
-                accessory={
-                  selected ? (
-                    <View style={styles.selected}>
-                      <Icon name="check" size={18} color={colors.accent} />
-                      <Icon
-                        name="chevronRight"
-                        size={18}
-                        color={colors.faint}
-                      />
-                    </View>
-                  ) : undefined
-                }
-                onPress={() => openModels(harness.id)}
-              />
-            </Fragment>
+            <SettingsRow
+              key={harness.id}
+              selected={selected}
+              icon={<Logo harness={harness.id} />}
+              label={harness.label}
+              detail={
+                defaults.models[harness.id]?.name ??
+                `${count} ${count === 1 ? "model" : "models"}`
+              }
+              accessory={<Chevron />}
+              onPress={() => openModels(harness.id)}
+            />
           );
         })}
         {!catalog && !error ? (
           <ActivityIndicator style={styles.loading} color={colors.muted} />
         ) : null}
-      </View>
+      </Tray>
 
-      <Text style={styles.note}>
-        {defaults.harness
-          ? "A model keeps its effort and other settings. Sessions you have already started keep their own."
-          : `New sessions use the provider and model set on the desktop${desktopModel ? `, ${desktopModel}` : ""}.`}
-      </Text>
-
-      {/* Only once a provider is picked: until then the desktop's is in use. */}
-      {defaults.harness ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={useDesktop}
-          style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        >
-          <Icon name="computer" size={18} color={colors.content} />
-          <Text style={styles.buttonLabel}>Use desktop default</Text>
-        </Pressable>
-      ) : null}
+      <Note>
+        A model keeps its effort and other settings. Sessions you have already
+        started keep their own.
+      </Note>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </SettingsPage>
   );
 }
 
+/** Drawn in the row, so they take its colours when it is lit. */
+function Logo({ harness }: { harness: Harness }) {
+  return <ProviderLogo harness={harness} size={19} color={useColors().content} />;
+}
+
+function Chevron() {
+  return <Icon name="chevronRight" size={16} color={useColors().muted} />;
+}
+
 const useStyles = themedStyles((colors) => ({
-  heading: {
-    color: colors.muted,
-    fontSize: 15,
-    marginTop: 20,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  // Logos in line with the heading over them: their 36pt slot centres a
-  // 20pt logo 8pt in, so the list starts 4pt left of the page.
-  list: {
-    marginLeft: -4,
-    paddingRight: 4,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.stroke,
-  },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    height: 50,
-    marginTop: 24,
-    borderRadius: 25,
-    borderCurve: "continuous",
-    backgroundColor: colors.surface,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  buttonLabel: {
-    color: colors.content,
-    fontSize: 17,
-    fontWeight: "500",
-  },
-  selected: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
   loading: {
     paddingVertical: 14,
-  },
-  note: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-    marginHorizontal: 4,
   },
   error: {
     color: colors.deletions,

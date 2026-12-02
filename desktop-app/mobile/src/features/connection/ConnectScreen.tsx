@@ -1,48 +1,60 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useRef, useState } from "react";
+import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
   Modal,
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
-  type LayoutChangeEvent,
   type LayoutRectangle,
-  type NativeSyntheticEvent,
-  type TextLayoutEventData,
-  type TextLayoutLine,
 } from "react-native";
 import Animated, {
+  cancelAnimation,
   Easing,
   FadeIn,
   FadeInDown,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
+  withRepeat,
+  withSpring,
+  withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HANDWORK_MARK } from "@/ui/brand";
-import { LiquidView } from "@/ui/LiquidView";
-import { themedStyles, useColors, withAlpha, type Palette } from "@/ui/theme";
-import { AsciiField } from "@/features/background/AsciiField";
-import { MascotRain } from "@/features/mascots/MascotRain";
-import type { Collider } from "@/features/mascots/mascotPhysics";
+import Svg, { Path, Rect } from "react-native-svg";
+
+import { blend, shade, themedStyles, useColors, withAlpha, type Palette } from "@/ui/theme";
 import { useConnection } from "./ConnectionProvider";
+import { OPEN_HOLD, OPEN_WEAVE, opened, SPLASH_SIZE, useOpening, useOpeningClock, useUncovered } from "./launch";
 import { PairingLinkSheet } from "./PairingLinkSheet";
+import { Undyed } from "./Undyed";
+import { ClothGround, LongThread, longThreadX, threadWidth, useSway, WOVEN_MS, WovenMark, type Sway } from "./WovenMark";
 
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const EASE = Easing.out(Easing.cubic);
+const GUTTER = 28;
+const BUTTON = 60;
+/** How far in from the button's edge its stitching runs. */
+const SEAM = 5;
 
-// The first screen on a fresh install: a field of drifting ASCII waves that
-// thins out before halfway down, the mark centred over it, and at the foot
-// the pitch, to the left, above the ways to pair.
-// Mascots rain down over it all, landing on the words and buttons, and tumble
-// about as the phone tilts. In the light or dark palette, as the app is.
+/**
+ * The first screen on a fresh install: the app's icon come to life. Its mark
+ * is woven into one sheet of cloth, unpicked at its feet, and one of its
+ * threads runs down past the words and sews the button.
+ */
 export function ConnectScreen() {
   const colors = useColors();
-  const connectionStyles = useConnectionStyles();
   const styles = useStyles();
   const connection = useConnection();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [pasting, setPasting] = useState(false);
@@ -58,102 +70,95 @@ export function ConnectScreen() {
       );
   };
   const error = connection.error || cameraError;
-  const colliders = useScreenColliders();
+  const sway = useSway();
+  const taut = useSharedValue(0);
+  // As wide as the page, until that would leave the words too little room.
+  const short = height < 740;
+  const size = Math.round(Math.min(width - GUTTER * 2, height * (short ? 0.375 : 0.4), 440));
+  const top = insets.top + Math.max(12, height * 0.03);
+  const opening = useOpening();
+  useEffect(opened, []);
+  const uncovered = useUncovered(true);
+  const begun = !opening || uncovered;
+  const wovenAt = opening ? OPEN_HOLD + OPEN_WEAVE : WOVEN_MS;
+  const [actions, setActions] = useState<LayoutRectangle | null>(null);
+  const [button, setButton] = useState<LayoutRectangle | null>(null);
   return (
     <View style={styles.root}>
       <Animated.View
         pointerEvents="none"
         style={StyleSheet.absoluteFill}
-        entering={FadeIn.duration(700).easing(EASE)}
+        entering={FadeIn.duration(900)}
       >
-        <AsciiField />
+        <LinearGradient
+          colors={[colors.sea, colors.sea, shade(colors.sea, -0.16)]}
+          locations={[0, 0.4, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <ClothGround />
+        {/* Plain behind the status bar: iOS picks its colour from what is under it. */}
+        <LinearGradient
+          colors={[colors.sea, colors.sea, withAlpha(colors.sea, 0)]}
+          locations={[0, 0.4, 1]}
+          style={[styles.head, { height: top + 40 }]}
+        />
       </Animated.View>
-      <MascotRain colliders={colliders.shared} />
-      <View
-        style={[
-          styles.content,
-          { paddingTop: insets.top, paddingBottom: insets.bottom + 12 },
-        ]}
-      >
-        <Animated.View
-          style={styles.brand}
-          entering={FadeIn.duration(700).delay(150).easing(EASE)}
-        >
-          <Image
-            source={HANDWORK_MARK}
-            style={styles.mark}
-            tintColor={colors.content}
-            accessibilityIgnoresInvertColors
-          />
-          <Text style={styles.wordmark}>Handwork</Text>
-        </Animated.View>
-        <Animated.View
-          style={styles.intro}
-          onLayout={colliders.layout("intro")}
-          entering={FadeInDown.duration(700).delay(150).easing(EASE)}
-        >
-          <Text
-            style={styles.title}
-            onLayout={colliders.layout("title")}
-            onTextLayout={colliders.lines("title")}
-          >
-            Your workspace,{"\n"}on your phone.
-          </Text>
-          <Text
-            style={styles.subtitle}
-            onLayout={colliders.layout("subtitle")}
-            onTextLayout={colliders.lines("subtitle")}
-          >
-            Follow your coding sessions and send messages from your phone.
-            To connect, open Handwork on your desktop and go to Settings →
-            Mobile → Pair phone.
-          </Text>
-        </Animated.View>
-        <Animated.View
-          style={styles.actions}
-          onLayout={colliders.layout("actions")}
-          entering={FadeInDown.duration(700).delay(300).easing(EASE)}
-        >
-          {connection.working ? (
-            <ActivityIndicator color={colors.content} style={styles.working} />
-          ) : null}
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <View onLayout={colliders.layout("primary")}>
-            {/* Glass in the theme's inverse: white on dark, black on light. */}
-            <LiquidView
-              onPress={() => void scan()}
-              disabled={connection.working}
-              accessibilityLabel="Scan QR code"
-              pressedScale={1.03}
-              tintColor={colors.inverseSurface}
-              style={styles.button}
-              innerStyle={styles.buttonSurface}
+      {actions && button ? (
+        <LongThread
+          after={wovenAt}
+          from={{ x: GUTTER + longThreadX(size), y: top + size }}
+          // In under the button's edge, where its seam begins.
+          to={{ x: actions.x + button.width - BUTTON / 2 - 10, y: actions.y + button.y + SEAM + 2 }}
+          width={threadWidth(size)}
+          taut={taut}
+          sway={sway}
+        />
+      ) : null}
+      <View style={[styles.content, { paddingTop: top, paddingBottom: insets.bottom + 8 }]}>
+        {opening ? (
+          <OpeningMark begun={begun} size={size} top={top} sway={sway} busy={connection.working} />
+        ) : (
+          <WovenMark size={size} sway={sway} busy={connection.working} />
+        )}
+        {begun ? (
+          <>
+            <Animated.View style={[styles.intro, short && styles.shortIntro]} entering={FadeInDown.duration(800).delay(700).easing(EASE)}>
+              <Text accessibilityRole="header" style={[styles.title, short && styles.shortTitle]}>
+                Pick up{"\n"}the thread.
+              </Text>
+              <Text style={styles.subtitle}>
+                Your desktop sessions, in your hand.{"\n"}Pair in desktop
+                Settings → Mobile.
+              </Text>
+            </Animated.View>
+            <Animated.View
+              style={styles.actions}
+              onLayout={(event) => setActions(event.nativeEvent.layout)}
+              entering={FadeInDown.duration(800).delay(850).easing(EASE)}
             >
-              <Text style={styles.primaryLabel}>Scan QR code</Text>
-            </LiquidView>
-          </View>
-          <View onLayout={colliders.layout("secondary")}>
-            <LiquidView
-              onPress={() => setPasting(true)}
-              disabled={connection.working}
-              accessibilityLabel="Paste a pairing link"
-              pressedScale={1.03}
-              style={styles.button}
-              innerStyle={styles.buttonSurface}
-            >
-              <Text style={styles.secondaryLabel}>Paste a pairing link</Text>
-            </LiquidView>
-          </View>
-          {/* A sample workspace on the phone, for a look round without a desktop. */}
-          <Pressable
-            onPress={() => void connection.startDemo()}
-            disabled={connection.working}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text style={styles.demoLabel}>Try the demo</Text>
-          </Pressable>
-        </Animated.View>
+              {error ? (
+                <Text accessibilityLiveRegion="polite" style={styles.error}>
+                  {error}
+                </Text>
+              ) : null}
+              <View onLayout={(event) => setButton(event.nativeEvent.layout)}>
+                <SewnButton
+                  label={connection.working ? "Connecting…" : "Scan QR code"}
+                  busy={connection.working}
+                  sewnAt={wovenAt + 760}
+                  taut={taut}
+                  onPress={() => void scan()}
+                />
+              </View>
+              <View style={styles.others}>
+                <Other label="Paste a link" disabled={connection.working} onPress={() => setPasting(true)} />
+                <View style={styles.stitch} />
+                {/* A sample workspace on the phone, for a look round without a desktop. */}
+                <Other label="Try the demo" disabled={connection.working} onPress={() => void connection.startDemo()} />
+              </View>
+            </Animated.View>
+          </>
+        ) : null}
       </View>
       <PairingLinkSheet
         isPresented={pasting}
@@ -168,165 +173,331 @@ export function ConnectScreen() {
         animationType="slide"
         onRequestClose={() => setScanning(false)}
       >
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
-          {scanning ? (
-            <CameraView
-              style={{ flex: 1 }}
-              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={({ data }) => {
-                setScanning(false);
-                void connection.pair(data);
-              }}
-            />
-          ) : null}
-          <View style={{ padding: 24, paddingBottom: insets.bottom + 24 }}>
-            <Text style={[connectionStyles.subtitle, { textAlign: "center" }]}>
-              In Handwork on your desktop, open Settings → Mobile → Pair
-              phone, then scan the QR code.
-            </Text>
-            <Pressable onPress={() => setScanning(false)}>
-              <Text style={connectionStyles.secondary}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
+        <Scanner
+          active={scanning}
+          onScan={(data) => {
+            setScanning(false);
+            void connection.pair(data);
+          }}
+          onCancel={() => setScanning(false)}
+        />
       </Modal>
     </View>
   );
 }
 
-type Part =
-  "intro" | "title" | "subtitle" | "actions" | "primary" | "secondary";
+/**
+ * The splash screen's mark, turned to cloth as it travels from the middle of
+ * the screen to its place at the head of this one.
+ */
+function OpeningMark({ begun, size, top, sway, busy }: { begun: boolean; size: number; top: number; sway: Sway; busy: boolean }) {
+  const still = useReducedMotion();
+  const { width, height } = useWindowDimensions();
+  const opening = useOpeningClock(begun && !still, 2200);
+  const woven = useDerivedValue(() => (still ? 1 : opening.woven.get()));
+  const hung = useDerivedValue(() => (still ? 1 : opening.hung.get()));
+  const placed = useDerivedValue(() =>
+    still
+      ? 1
+      : Easing.out(Easing.back(0.7))(
+          Math.max(0, Math.min(1, (opening.clock.get() - OPEN_HOLD) / 820)),
+        ),
+  );
+  const travel = useAnimatedStyle(() => {
+    const away = 1 - placed.get();
+    return {
+      transform: [
+        { translateX: away * (width / 2 - GUTTER - size / 2) },
+        { translateY: away * (height / 2 - top - size / 2) },
+        { scale: 1 - away * (1 - SPLASH_SIZE / size) },
+      ],
+    };
+  });
+  return (
+    <>
+      <Undyed woven={woven} mark={size} />
+      <Animated.View style={[{ width: size, height: size }, travel]}>
+        <WovenMark size={size} sway={sway} busy={busy} weave={{ woven, hung }} solid />
+      </Animated.View>
+    </>
+  );
+}
 
 /**
- * What the mascots land on, in screen points: each line of the words, from
- * the tops of its capitals to just under its baseline, and the buttons as
- * pills. Put together from where each part is laid out in its parent: the
- * words in the intro, the buttons in the actions, both in the content, which
- * fills the screen from its top-left corner.
+ * A patch of the mark's colour sewn onto the cloth by a running stitch. The
+ * stitches run along it while `busy`. Pressing it pulls the thread taut.
  */
-function useScreenColliders() {
-  const shared = useSharedValue<Collider[]>([]);
-  const frames = useRef<Partial<Record<Part, LayoutRectangle>>>({});
-  const texts = useRef<Partial<Record<Part, TextLayoutLine[]>>>({});
-  const sync = () => {
-    const { intro, actions, primary, secondary } = frames.current;
-    const out: Collider[] = [];
-    if (intro)
-      for (const part of ["title", "subtitle"] as const) {
-        const frame = frames.current[part];
-        if (!frame) continue;
-        for (const line of texts.current[part] ?? []) {
-          if (!line.text.trim()) continue;
-          // On iOS a line's ascender is its baseline, down from its top.
-          const baseline = line.y + line.ascender;
-          out.push({
-            x: intro.x + frame.x + line.x,
-            y: intro.y + frame.y + baseline - line.capHeight,
-            width: line.width,
-            height: line.capHeight + 3,
-            radius: 2,
-          });
-        }
-      }
-    if (actions)
-      for (const frame of [primary, secondary])
-        if (frame)
-          out.push({
-            x: actions.x + frame.x,
-            y: actions.y + frame.y,
-            width: frame.width,
-            height: frame.height,
-            radius: frame.height / 2,
-          });
-    shared.set(out);
-  };
-  return {
-    shared,
-    layout: (part: Part) => (event: LayoutChangeEvent) => {
-      frames.current[part] = event.nativeEvent.layout;
-      sync();
-    },
-    lines:
-      (part: Part) => (event: NativeSyntheticEvent<TextLayoutEventData>) => {
-        texts.current[part] = event.nativeEvent.lines;
-        sync();
-      },
-  };
+function SewnButton({
+  label,
+  busy,
+  sewnAt,
+  taut,
+  onPress,
+}: {
+  label: string;
+  busy: boolean;
+  /** Milliseconds until the thread reaches it. */
+  sewnAt: number;
+  taut: SharedValue<number>;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  const still = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const sewn = useSharedValue(still ? 1 : 0);
+  const run = useSharedValue(0);
+  useEffect(() => {
+    if (!still) sewn.set(withDelay(sewnAt, withTiming(1, { duration: 500 })));
+  }, [still, sewnAt, sewn]);
+  useEffect(() => {
+    if (busy && !still) {
+      run.set(0);
+      run.set(withRepeat(withTiming(-24, { duration: 700, easing: Easing.linear }), -1));
+    } else cancelAnimation(run);
+  }, [busy, still, run]);
+  const seam = useAnimatedProps(() => ({
+    strokeDashoffset: run.get() + (1 - sewn.get()) * 36,
+    strokeOpacity: sewn.get() * 0.5,
+  }));
+  const pressed = useAnimatedStyle(() => ({ transform: [{ scale: 1 - taut.get() * 0.025 }] }));
+  return (
+    <Animated.View style={pressed}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ busy, disabled: busy }}
+        disabled={busy}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        onPressIn={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          taut.set(withSpring(1, { damping: 18, stiffness: 320 }));
+        }}
+        onPressOut={() => taut.set(withSpring(0, { damping: 7, stiffness: 110 }))}
+        onPress={onPress}
+        style={styles.button}
+      >
+        {width ? (
+          <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <AnimatedRect
+              animatedProps={seam}
+              x={SEAM}
+              y={SEAM}
+              width={width - SEAM * 2}
+              height={BUTTON - SEAM * 2}
+              rx={(BUTTON - SEAM * 2) / 2}
+              fill="none"
+              stroke={colors.sea}
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeDasharray={[6, 6]}
+            />
+          </Svg>
+        ) : null}
+        <Text style={styles.buttonLabel}>{label}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function Other({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.other, (pressed || disabled) && styles.dimmed]}
+    >
+      <Text style={styles.otherLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The camera, whole screen, with a tacked frame to hold the desktop's code in. */
+function Scanner({
+  active,
+  onScan,
+  onCancel,
+}: {
+  active: boolean;
+  onScan: (data: string) => void;
+  onCancel: () => void;
+}) {
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const frame = Math.min(width - 96, 300);
+  const edge = frame - 2;
+  const corner = 34;
+  const r = 26;
+  return (
+    <View style={styles.scanner}>
+      {active ? (
+        <CameraView
+          style={StyleSheet.absoluteFill}
+          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+          onBarcodeScanned={({ data }) => onScan(data)}
+        />
+      ) : null}
+      <View pointerEvents="none" style={styles.frame}>
+        <Svg width={frame} height={frame}>
+          <Path
+            d={[
+              `M2 ${2 + r + corner}V${2 + r}A${r} ${r} 0 0 1 ${2 + r} 2H${2 + r + corner}`,
+              `M${edge - r - corner} 2H${edge - r}A${r} ${r} 0 0 1 ${edge} ${2 + r}V${2 + r + corner}`,
+              `M${edge} ${edge - r - corner}V${edge - r}A${r} ${r} 0 0 1 ${edge - r} ${edge}H${edge - r - corner}`,
+              `M${2 + r + corner} ${edge}H${2 + r}A${r} ${r} 0 0 1 2 ${edge - r}V${edge - r - corner}`,
+            ].join("")}
+            stroke="#ffffff"
+            strokeWidth={3.5}
+            strokeLinecap="round"
+            strokeDasharray={[9, 8]}
+            fill="none"
+          />
+        </Svg>
+      </View>
+      <View style={[styles.scanFoot, { paddingBottom: insets.bottom + 16 }]}>
+        <ClothGround />
+        <Text style={styles.scanTitle}>Scan the code on your desktop</Text>
+        <Text style={styles.scanHint}>Open Settings → Mobile → Pair phone.</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onCancel}
+          style={({ pressed }) => [styles.cancel, pressed && styles.dimmed]}
+        >
+          <Text style={styles.cancelLabel}>Cancel</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
 }
 
 const useStyles = themedStyles((colors) => ({
   root: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.sea,
+  },
+  head: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
   },
   content: {
     flex: 1,
-    paddingHorizontal: 28,
+    paddingHorizontal: GUTTER,
   },
-  // At the head, over the field.
-  brand: {
-    alignItems: "center",
-    paddingTop: 8,
-  },
-  // Pushed to the foot, under the field, just above the buttons.
   intro: {
     flex: 1,
-    alignItems: "flex-start",
     justifyContent: "flex-end",
-    paddingBottom: 40,
-  },
-  mark: {
-    width: 44,
-    height: 44,
-  },
-  wordmark: {
-    marginTop: 8,
-    color: withAlpha(colors.content, 0.8),
-    fontSize: 15,
-    fontWeight: "600",
+    paddingBottom: 26,
   },
   title: {
-    color: colors.content,
-    fontSize: 38,
+    color: colors.onSea,
+    fontSize: 52,
+    lineHeight: 52,
+    fontWeight: "600",
+    letterSpacing: -2.2,
+  },
+  shortTitle: {
+    fontSize: 44,
     lineHeight: 44,
-    fontWeight: "700",
+    fontWeight: "600",
+    letterSpacing: -1.8,
+  },
+  shortIntro: {
+    paddingBottom: 20,
   },
   subtitle: {
-    marginTop: 14,
-    maxWidth: 320,
-    color: withAlpha(colors.content, 0.78),
+    marginTop: 12,
+    maxWidth: 300,
+    color: blend(colors.sea, colors.onSea, 0.84),
     fontSize: 16,
-    lineHeight: 23,
+    lineHeight: 22,
   },
   actions: {
-    gap: 12,
-  },
-  working: {
-    marginBottom: 4,
+    gap: 4,
   },
   error: {
-    color: colors.deletions,
+    color: colors.onSea,
     fontSize: 14,
     lineHeight: 20,
-    marginBottom: 4,
+    marginBottom: 10,
   },
-  primaryLabel: { color: colors.inverse, fontSize: 16, fontWeight: "600" },
-  // Both buttons: full width, a pill's height.
   button: {
-    alignSelf: "stretch",
+    height: BUTTON,
+    borderRadius: BUTTON / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.onSea,
+    boxShadow: "0px 10px 24px rgba(0, 0, 0, 0.16), 0px 1px 2px rgba(0, 0, 0, 0.14)",
   },
-  buttonSurface: {
-    minHeight: 54,
-    paddingVertical: 16,
+  buttonLabel: {
+    color: colors.sea,
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  others: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  other: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 15,
+  },
+  otherLabel: {
+    color: colors.onSea,
+    fontSize: 15,
+    fontWeight: "500",
+  },
+  stitch: {
+    width: 2,
+    height: 14,
+    borderRadius: 1,
+    backgroundColor: withAlpha(colors.onSea, 0.4),
+  },
+  dimmed: {
+    opacity: 0.55,
+  },
+  scanner: {
+    flex: 1,
+    backgroundColor: "#000000",
+    justifyContent: "flex-end",
+  },
+  frame: {
+    flex: 1,
+    alignItems: "center",
     justifyContent: "center",
   },
-  secondaryLabel: { color: colors.content, fontSize: 16, fontWeight: "600" },
-  demoLabel: {
-    color: withAlpha(colors.content, 0.78),
-    fontSize: 15,
+  scanFoot: {
+    paddingTop: 26,
+    paddingHorizontal: GUTTER,
+    backgroundColor: colors.sea,
+    overflow: "hidden",
+  },
+  scanTitle: {
+    color: colors.onSea,
+    fontSize: 22,
     fontWeight: "600",
-    textAlign: "center",
-    paddingVertical: 8,
+  },
+  scanHint: {
+    marginTop: 6,
+    color: blend(colors.sea, colors.onSea, 0.84),
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  cancel: {
+    alignItems: "center",
+    marginTop: 22,
+    paddingVertical: 16,
+    borderRadius: BUTTON / 2,
+    backgroundColor: withAlpha(colors.onSea, 0.16),
+  },
+  cancelLabel: {
+    color: colors.onSea,
+    fontSize: 16,
+    fontWeight: "600",
   },
 }));
 
@@ -346,12 +517,12 @@ export const connectionStyleSheet = (colors: Palette) =>
     },
     subtitle: { color: colors.muted, fontSize: 16, lineHeight: 24 },
     primary: {
-      backgroundColor: colors.inverseSurface,
+      backgroundColor: colors.sea,
       borderRadius: 32,
       padding: 17,
       alignItems: "center",
     },
-    primaryLabel: { color: colors.inverse, fontSize: 16, fontWeight: "600" },
+    primaryLabel: { color: colors.onSea, fontSize: 16, fontWeight: "600" },
     secondary: {
       color: colors.accent,
       textAlign: "center",

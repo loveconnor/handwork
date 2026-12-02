@@ -9,10 +9,14 @@ import {
 } from "react-native";
 
 import { Icon } from "@/ui/Icon";
-import { themedStyles, useColors, withAlpha } from "@/ui/theme";
+import { trayStyle } from "@/ui/Tray";
+import { themedStyles, useColors } from "@/ui/theme";
 
 import type { ModelAccount } from "./types";
 import type { AccountUsageSnapshot, useAccountUsage } from "./useAccountUsage";
+
+/** How many stitches a usage meter is sewn in. */
+const STITCHES = 36;
 
 /** The selected account when folded; one compact row per account when open. */
 export function AccountPicker({
@@ -194,7 +198,7 @@ function AccountUsage({
             ? colors.deletions
             : meter.usedPercent >= 80
               ? colors.caution
-              : colors.muted;
+              : colors.accent;
         const reset = /^Resets in |^reset due/.test(meter.reset)
           ? ` · ${meter.reset.replace(/^Resets in /, "")}`
           : "";
@@ -212,6 +216,7 @@ function AccountUsage({
               <Text style={[styles.percent, { color }]}>{meter.label}</Text>
             </View>
             <View
+              accessible
               accessibilityRole="progressbar"
               accessibilityLabel={`${meter.title} usage`}
               accessibilityValue={{
@@ -222,12 +227,17 @@ function AccountUsage({
               }}
               style={styles.track}
             >
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${meter.percent}%`, backgroundColor: color },
-                ]}
-              />
+              {Array.from({ length: STITCHES }, (_, index) => (
+                <View
+                  key={index}
+                  style={[
+                    styles.stitch,
+                    index < Math.ceil((meter.percent / 100) * STITCHES) && {
+                      backgroundColor: color,
+                    },
+                  ]}
+                />
+              ))}
             </View>
           </View>
         );
@@ -241,10 +251,8 @@ function AccountUsage({
 
 const useStyles = themedStyles((colors) => ({
   card: {
+    ...trayStyle(colors),
     paddingHorizontal: 14,
-    borderRadius: 18,
-    borderCurve: "continuous",
-    backgroundColor: withAlpha(colors.content, 0.07),
   },
   header: { flexDirection: "row", alignItems: "center", gap: 4 },
   toggle: {
@@ -284,13 +292,8 @@ const useStyles = themedStyles((colors) => ({
   meta: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   window: { flex: 1 },
   percent: { fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] },
-  track: {
-    height: 3,
-    borderRadius: 2,
-    overflow: "hidden",
-    backgroundColor: withAlpha(colors.content, 0.1),
-  },
-  fill: { height: 3, borderRadius: 2 },
+  track: { flexDirection: "row", gap: 2.5, height: 5 },
+  stitch: { flex: 1, borderRadius: 2.5, backgroundColor: colors.selection },
   note: {
     color: colors.muted,
     fontSize: 12,

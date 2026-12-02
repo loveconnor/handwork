@@ -13,6 +13,7 @@ import {
   ConnectionProvider,
   useConnection,
 } from "@/features/connection/ConnectionProvider";
+import { Opening } from "@/features/connection/Opening";
 import { WorkspaceGate } from "@/features/connection/WorkspaceGate";
 
 import { SessionNotifications } from "@/features/notifications/SessionNotifications";
@@ -23,7 +24,9 @@ import { codeScreenOptions, HEADER_OWN_BLUR } from "@/features/files/codeScreen"
 import { applySavedAppearance } from "@/features/settings/appearance";
 import { ScenePagerHost } from "@/ui/ScenePager";
 import {
+  isPale,
   paletteFor,
+  useColors,
   useScheme,
   useTheme,
   type Palette,
@@ -38,6 +41,9 @@ const navigationTheme = (scheme: Scheme, colors: Palette) => {
   const base = scheme === "dark" ? DarkTheme : DefaultTheme;
   return {
     ...base,
+    // Headers are on the cloth whichever scheme the page is in, and so is the
+    // glass of their buttons.
+    dark: !isPale(colors.sea),
     colors: {
       ...base.colors,
       background: colors.background,
@@ -50,14 +56,13 @@ const navigationTheme = (scheme: Scheme, colors: Palette) => {
 };
 
 // A project and its sessions: the native header, transparent over the
-// screen's own gradual blur, which softens whatever is under it, scrolling or
-// not, and fades out with no hard edge. Its buttons are native items, so they
+// screen's own cloth, which whatever scrolls goes under. Its buttons are native items, so they
 // morph as a session is pushed.
 const nativeHeader = (colors: Palette): NativeStackNavigationOptions => ({
   headerShown: true,
   headerTransparent: true,
   headerShadowVisible: false,
-  headerTintColor: colors.content,
+  headerTintColor: colors.onSea,
   headerBackButtonDisplayMode: "minimal",
   ...HEADER_OWN_BLUR,
   contentStyle: { backgroundColor: colors.background },
@@ -114,17 +119,19 @@ function useNavigationLook(): NavigationLook {
 }
 
 export default function RootLayout() {
-  const scheme = useScheme();
+  // Every screen starts with the cloth, so the status bar is always on it.
+  const { sea } = useColors();
   return (
     <KeyboardProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <ThemeProvider value={useNavigationLook().navigation}>
           <SafeAreaProvider>
             <ConnectionProvider>
-              <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+              <StatusBar style={isPale(sea) ? "dark" : "light"} />
               <WorkspaceGate>
                 <LinkedWorkspace />
               </WorkspaceGate>
+              <Opening />
             </ConnectionProvider>
           </SafeAreaProvider>
         </ThemeProvider>
@@ -148,6 +155,8 @@ function LinkedWorkspace() {
               over the rest as native modals; everything else swaps in place,
               as a plain slot did. */}
           <Stack screenOptions={{ headerShown: false, animation: "none" }}>
+            {/* First, so a stack mounted afresh, as on pairing again, starts here. */}
+            <Stack.Screen name="index" />
             <Stack.Screen name="file" options={screens.code} />
             <Stack.Screen name="diff" options={screens.code} />
             <Stack.Screen

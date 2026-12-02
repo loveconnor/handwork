@@ -26,6 +26,15 @@ function areaDescription(change: GitChange, area: Area) {
   return area === 'staged' ? 'Staged' : 'Unstaged';
 }
 
+/** How much was written against how much came out, as a row of stitches. */
+function DiffStitches({ added, removed }: { added: number; removed: number }) {
+  const total = added + removed;
+  if (!total) return null;
+  const count = 16;
+  const green = removed ? Math.min(count - 1, Math.max(added ? 1 : 0, Math.round(added / total * count))) : count;
+  return <span className="handwork-diff-stat"><ChangeCounts added={added} removed={removed} /><span className="handwork-diff-stitches" aria-hidden>{Array.from({ length: count }, (_, index) => <i key={index} data-removed={index >= green || undefined} />)}</span></span>;
+}
+
 export function ChangesTrigger({ open, fileCount, added, removed, onClick }: {
   open: boolean; fileCount: number; added?: number; removed?: number; onClick: () => void;
 }) {
@@ -113,7 +122,6 @@ function WorkingChanges({ api, workspace, state, git, ...writing }: { api: Deskt
   const index = items.indexOf(current);
   const status = changeStatus(current.change);
   return <div ref={container} className="handwork-working" data-sized={listHeight ? '' : undefined} style={listHeight ? { '--handwork-files-height': `${listHeight}px` } as CSSProperties : undefined}>
-    {composer}
     <nav ref={list} id="handwork-changed-files" aria-label="Changed files" className="handwork-changed-files handwork-change-groups">
       {state.truncated && <p className="handwork-changes-note">Showing the first 1,000 of {state.totalFiles.toLocaleString()} changed files.</p>}
       {GROUPS.map(({ area, title }) => {
@@ -157,6 +165,7 @@ function WorkingChanges({ api, workspace, state, git, ...writing }: { api: Deskt
       </header>
       <DiffSections detail={currentDetail} error={diffError} path={current.change.path} wrap={wrap} context={context} onContext={setContext} />
     </div>
+    {composer}
   </div>;
 }
 
@@ -166,13 +175,13 @@ export default function HandworkChanges({ api, workspace, snapshot, loading, err
   const git = useGitRepository(api, workspace, snapshot?.checkedAt, onChanged);
   const [view, setView] = useState<'changes' | 'history'>('changes');
   const [pickerOpen, setPickerOpen] = useState(false);
-  if (!workspace) return <p className="handwork-changes-empty">Select a project to see its changes.</p>;
-  if (!api) return <p className="handwork-changes-empty">Open the desktop app to review project changes.</p>;
+  if (!workspace) return <p className="handwork-changes-empty" data-page="">Select a project to see its changes.</p>;
+  if (!api) return <p className="handwork-changes-empty" data-page="">Open the desktop app to review project changes.</p>;
   const state = git.state;
   if (!state) return (git.loadError || error)
-    ? <p role="alert" className="handwork-changes-empty">{git.loadError || error}</p>
+    ? <p role="alert" className="handwork-changes-empty" data-page="">{git.loadError || error}</p>
     : <p role="status" className="handwork-changes-empty">{loading ? 'Reading project changes…' : 'Reading the repository…'}</p>;
-  if (state.kind !== 'repository') return <p className="handwork-changes-empty">{state.kind === 'not-repository' ? 'This project is not a Git repository.' : 'Select a project to see its changes.'}</p>;
+  if (state.kind !== 'repository') return <p className="handwork-changes-empty" data-page="">{state.kind === 'not-repository' ? 'This project is not a Git repository.' : 'Select a project to see its changes.'}</p>;
   const terminal = () => void api.gitOpenTerminal(workspace).catch(cause => git.setNotice({ kind: 'error', operation: 'commit', failure: { code: 'terminal', title: 'Couldn’t open a terminal', message: errorText(cause), actions: [] } }));
   const onAction = (action: GitAction) => {
     const notice = git.notice;
@@ -189,17 +198,20 @@ export default function HandworkChanges({ api, workspace, snapshot, loading, err
   };
   const outgoing = state.push?.outgoing ?? state.publish?.outgoing ?? 0;
   const total = new Set([...state.staged, ...state.unstaged, ...state.conflicts].map(change => change.path)).size;
+  const counted = [...state.staged, ...state.unstaged, ...state.conflicts].filter(change => change.complete && !change.binary);
   return <div className="handwork-changes handwork-git">
     <RepositoryHeader api={api} workspace={workspace} state={state} git={git} pickerOpen={pickerOpen} onPickerOpen={setPickerOpen} onTerminal={terminal} />
     {git.loadError && <p role="alert" className="handwork-git-stale">{git.loadError} The status may be out of date.</p>}
     {git.notice && <GitNoticeView notice={git.notice} onAction={onAction} onDismiss={() => git.setNotice(undefined)} />}
-    <div role="tablist" aria-label="Repository views" className="handwork-changes-tabs">
+    <div className="handwork-changes-bar"><div role="tablist" aria-label="Repository views" className="handwork-changes-tabs">
       <button type="button" role="tab" id="handwork-changes-tab" aria-selected={view === 'changes'} aria-controls="handwork-changes-view" onClick={() => setView('changes')}>
         Files{total > 0 && <span className="handwork-changes-tab-count" aria-label={plural(total, 'changed file')}>{total.toLocaleString()}</span>}
       </button>
       <button type="button" role="tab" id="handwork-history-tab" aria-selected={view === 'history'} aria-controls="handwork-changes-view" onClick={() => setView('history')}>
         History{outgoing > 0 && <span className="handwork-changes-tab-count" data-kind="outgoing" aria-label={`${plural(outgoing, 'commit')} not pushed`}>↑{outgoing.toLocaleString()}</span>}
       </button>
+    </div>
+      <DiffStitches added={counted.reduce((sum, change) => sum + change.added, 0)} removed={counted.reduce((sum, change) => sum + change.removed, 0)} />
     </div>
     <div id="handwork-changes-view" role="tabpanel" aria-labelledby={view === 'changes' ? 'handwork-changes-tab' : 'handwork-history-tab'} className="handwork-changes-view">
       {view === 'changes'

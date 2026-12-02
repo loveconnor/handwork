@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'honestui/icons';
+import { LoaderCircle, RefreshCw } from 'honestui/icons';
 import { Button } from '@/components/ui/button';
+import { HandworkMark } from './HandworkMark';
 import type { DesktopAPI, UpdateState, UpdateDraft } from '@/lib/desktop-api';
 
 export default function HandworkUpdate({ api, busy, compact = false, prepareRestart }: {
@@ -40,21 +41,23 @@ export default function HandworkUpdate({ api, busy, compact = false, prepareRest
       <RefreshCw size={16} aria-hidden />
     </Button>
   </div>;
-  // One quiet row, no heavier than New chat: a dot, what is happening, and the one thing to do.
   const failed = state.status === 'error' || !!failure;
-  const title = {
-    idle: 'Check for updates', checking: 'Checking for updates…', available: 'Update available',
-    downloading: 'Downloading update', downloaded: 'Update ready', installing: 'Restarting…', error: 'Update failed', unavailable: 'Updates unavailable',
+  const detail = failed ? `${state.version} failed` : {
+    idle: '', checking: '', unavailable: '', error: '', available: `${state.version} available`,
+    downloading: `Downloading ${state.progress ?? 0}%`, downloaded: busy ? `${state.version} after this reply` : `${state.version} ready`, installing: 'Restarting…',
   }[state.status];
   const action = state.status === 'downloaded' ? 'Restart' : state.status === 'available' ? 'Download' : state.status === 'error' ? 'Retry' : '';
-  return <div className="handwork-update" data-status={state.status} data-failed={failed || undefined}>
-    <div className="handwork-update-row" title={message}>
-      <span className="handwork-update-dot" aria-hidden />
-      <span className="handwork-update-title">{failed && state.status !== 'error' ? 'Update failed' : title}</span>
-      {state.status === 'downloading' && <span className="handwork-update-progress">{state.progress ?? 0}%</span>}
-      {action && <Button variant="ghost" size="xs" className="handwork-update-action" disabled={blocked} aria-label={label} title={message} onClick={() => void activate()}>{action}</Button>}
-    </div>
-    {state.status === 'downloading' && <span className="handwork-update-bar" aria-hidden><span style={{ width: `${state.progress ?? 0}%` }} /></span>}
-    {message !== 'Check for updates.' && <span role="status" className={failed ? 'handwork-update-status' : 'sr-only'}>{message}</span>}
-  </div>;
+  return <section className="handwork-upd" data-app="" data-status={state.status} aria-label="Handwork update">
+    <div className="handwork-upd-rows"><article className="handwork-upd-row" title={message}>
+      <span className="handwork-mark-tile" aria-hidden><HandworkMark /></span>
+      <div className="handwork-upd-text">
+        <span className="handwork-upd-name">Handwork</span>
+        <span className="handwork-upd-meta" data-tone={failed ? 'error' : undefined}>{detail}</span>
+      </div>
+      {action && <button type="button" className="handwork-upd-action" disabled={blocked} aria-label={label} title={message} onClick={() => void activate()}>{action}</button>}
+      {state.status === 'installing' && <LoaderCircle className="handwork-upd-spin motion-safe:animate-spin" aria-hidden width={16} height={16} />}
+    </article></div>
+    {state.status === 'downloading' && <span className="handwork-upd-bar" aria-hidden><span style={{ width: `${state.progress ?? 0}%` }} /></span>}
+    {message !== 'Check for updates.' && <span role="status" className={failed ? 'handwork-upd-error' : 'sr-only'}>{message}</span>}
+  </section>;
 }

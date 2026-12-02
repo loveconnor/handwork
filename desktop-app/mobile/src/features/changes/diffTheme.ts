@@ -1,9 +1,8 @@
-import { Platform } from "react-native";
-
 import type { ChangeStatus } from "@/features/workspace/types";
 import { useScheme } from "@/ui/theme";
 
-export const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+export const MONO = "JetBrainsMono-Regular";
+export const MONO_MEDIUM = "JetBrainsMono-Medium";
 
 // Status letters from the desktop GitChangesPanel.
 export const STATUS_LETTER: Record<ChangeStatus, string> = {
@@ -21,14 +20,14 @@ const ROWS = {
 };
 const DIFF_THEMES = {
   dark: {
-    status: { modified: "#fbbf24", added: "#6ee7b7", deleted: "#fda4af", untracked: "#38bdf8" },
-    add: { ...ROWS.add, fg: "#6ee7b7" },
-    del: { ...ROWS.del, fg: "#fda4af" },
+    status: { modified: "#ffb057", added: "#4fcf9d", deleted: "#ff7f8e", untracked: "#86a9ff" },
+    add: { ...ROWS.add, fg: "#4fcf9d" },
+    del: { ...ROWS.del, fg: "#ff7f8e" },
   },
   light: {
-    status: { modified: "#b45309", added: "#047857", deleted: "#be123c", untracked: "#0284c7" },
-    add: { ...ROWS.add, fg: "#047857" },
-    del: { ...ROWS.del, fg: "#be123c" },
+    status: { modified: "#b3480a", added: "#0a7450", deleted: "#cf1a3f", untracked: "#1f57ec" },
+    add: { ...ROWS.add, fg: "#0a7450" },
+    del: { ...ROWS.del, fg: "#cf1a3f" },
   },
 } satisfies Record<string, { status: Record<ChangeStatus, string>; add: object; del: object }>;
 

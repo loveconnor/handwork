@@ -3,7 +3,7 @@ export type AccentColor = 'ink' | 'blue' | 'violet' | 'green' | 'amber' | 'rose'
 export type LightPalette = 'sand' | 'paper' | 'mist';
 export type DarkPalette = 'graphite' | 'slate' | 'black';
 /** A live shader behind the window frame; 'none' keeps the frame flat. */
-export type Backdrop = 'none' | 'aurora' | 'silk' | 'nebula' | 'dune';
+export type Backdrop = 'none' | 'weave' | 'stitch' | 'tide';
 export type BackdropStrength = 'subtle' | 'balanced' | 'vivid';
 export type DesktopPreferences = {
   theme: 'system' | 'light' | 'dark'; uiFontSize: number; codeFontSize: number;

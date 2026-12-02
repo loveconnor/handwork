@@ -50,9 +50,6 @@ button:disabled { cursor: not-allowed; }
 .handwork-thread:not(.is-landing) > [data-slot="chat-thread-footer"] { position: absolute; inset-inline: 0; bottom: 0; z-index: 10; background: transparent; pointer-events: none; }
 .handwork-thread:not(.is-landing) .handwork-message-content { padding-bottom: calc(var(--handwork-composer-height, 0px) + 24px); }
 .handwork-composer { width: 100%; max-width: 800px; margin: 0 auto; padding: 12px 16px 20px; box-sizing: border-box; pointer-events: auto; }
-.handwork-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px; }
-.handwork-attachments button { max-width: 100%; box-shadow: none; }
-.handwork-attachments span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .handwork-transcript { display: flex; flex-direction: column; gap: 24px; max-width: 860px; width: 100%; margin: 0 auto; }
 .handwork-response-activity { min-width: 0; color: var(--hui-color-foreground-base-secondary); font-size: var(--hui-font-size-small, 13px); }
 .handwork-response-activity > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; width: fit-content; max-width: 100%; padding: 4px 8px; margin-inline-start: -8px; border-radius: var(--hui-radius-2); cursor: pointer; list-style: none; box-sizing: border-box; }
@@ -734,9 +731,6 @@ details[open] > summary .handwork-activity-chevron { transform: none; }
 .handwork-panel-actions > button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; box-shadow: none; }
 
 .handwork-sidebar-footer-stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.handwork-update { min-width: 0; }
-.handwork-update-button { width: 100%; justify-content: flex-start; gap: 8px; }
-.handwork-update-status { display: block; padding: 2px 8px; color: var(--hui-color-foreground-base-secondary); font-size: 12px; overflow-wrap: anywhere; }
 
 /* Command palette: one surface for commands, chats, prompts, and message search. */
 .handwork-palette { width: 620px; max-height: min(560px, 82dvh); }
@@ -784,7 +778,6 @@ details[open] > summary .handwork-activity-chevron { transform: none; }
 .handwork-composer-menu [data-slot="menu-item"] { min-height: 32px; gap: 10px; border-radius: 6px; }
 .handwork-composer-menu [data-slot="menu-item"] > svg { width: 15px; height: 15px; color: var(--hui-color-foreground-base-secondary); }
 .handwork-composer-menu [data-slot="menu-shortcut"] { font-size: calc(var(--hui-font-size-regular, 14px) - 2px); color: var(--hui-color-foreground-base-tertiary); }
-.handwork-attachment-thumb { width: 18px; height: 18px; flex-shrink: 0; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 1px var(--hui-color-border-base-primary); }
 
 /* Saved prompts reuse the settings dialog's two-pane layout. */
 .handwork-prompts > [data-slot="dialog-footer"] { flex-shrink: 0; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--hui-color-border-base-primary); padding: 12px 20px; }
@@ -1118,7 +1111,6 @@ html.handwork-quick-root, html.handwork-quick-root body, html.handwork-quick-roo
 
 /* Staged attachments: room left, and files that could not be added with their reasons. */
 .handwork-attachment-tray { display: grid; gap: 4px; }
-.handwork-attachment-allowance { margin: 0; padding: 0 8px; color: var(--hui-color-foreground-base-secondary); font-size: 11px; }
 .handwork-attachment-rejected { margin: 0 4px; padding: 6px 8px; border: 1px solid var(--hui-color-border-base-primary); border-radius: 10px; background: var(--hui-color-background-base-secondary); font-size: 12px; }
 .handwork-attachment-rejected-heading { display: flex; align-items: center; gap: 6px; color: var(--hui-color-foreground-base-primary); }
 .handwork-attachment-rejected-heading svg { flex-shrink: 0; color: var(--hui-color-foreground-danger-primary); }

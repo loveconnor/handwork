@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Fragment, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import {
   effortSetting,
@@ -14,12 +14,14 @@ import { EffortControl } from "@/features/models/ModelPicker";
 import type { ModelPick } from "@/features/models/types";
 import { useModelCatalog } from "@/features/models/useModelCatalog";
 import { useDefaultModels } from "@/features/settings/defaultModel";
+import { Patches } from "@/features/settings/SettingsArt";
+import { Hero } from "@/features/settings/SettingsHero";
 import { SettingsPage, SettingsRow } from "@/features/settings/SettingsUI";
 import { projectForRoute } from "@/features/workspace/routing";
 import type { Harness } from "@/features/workspace/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
-import { Icon } from "@/ui/Icon";
-import { radii, themedStyles, useColors } from "@/ui/theme";
+import { SectionHeading, Toggle, Tray } from "@/ui/Tray";
+import { themedStyles, useColors } from "@/ui/theme";
 
 // A provider's models, from Providers: picking one starts new sessions from
 // this phone on it, with its effort and other settings above the list. The
@@ -70,7 +72,6 @@ export default function ModelsScreen() {
     if (!current) return;
     save({ ...current, modelSettings: { ...current.modelSettings, [id]: value } });
   };
-  const check = <Icon name="check" size={18} color={colors.accent} />;
 
   return (
     <>
@@ -85,10 +86,23 @@ export default function ModelsScreen() {
           },
         }}
       />
-      <SettingsPage>
+      <SettingsPage
+        hero={
+          <Hero
+            title={chosen?.name ?? label ?? "Models"}
+            subtitle={
+              chosen
+                ? `New sessions start with this ${label ?? ""} model.`
+                : "Pick a model to start new sessions with."
+            }
+          >
+            <Patches chosen={harness} others={[]} />
+          </Hero>
+        }
+      >
         {current && (effort || fast || others.length) ? (
           <>
-            <View style={[styles.card, styles.settings]}>
+            <Tray style={styles.settings}>
               {effort ? (
                 <EffortControl
                   label={effort.label}
@@ -102,50 +116,48 @@ export default function ModelsScreen() {
                   icon="automation"
                   label="Fast mode"
                   accessory={
-                    <Switch
+                    <Toggle
+                      label="Fast mode"
                       value={settingValue(current, fast.setting) === fast.on}
-                      onValueChange={(on) => setSetting(fast.setting.id, on ? fast.on : fast.off)}
-                      trackColor={{ true: colors.accent }}
+                      onChange={(on) => setSetting(fast.setting.id, on ? fast.on : fast.off)}
                     />
                   }
                 />
               ) : null}
-            </View>
+            </Tray>
             {others.map((setting) => (
               <View key={setting.id}>
-                <Text style={styles.heading}>{setting.label}</Text>
-                <View style={styles.card}>
+                <SectionHeading>{setting.label}</SectionHeading>
+                <Tray>
                   {setting.options.map((option) => (
                     <SettingsRow
                       key={option.value}
                       label={option.label}
                       showChevron={false}
-                      accessory={settingValue(current, setting) === option.value ? check : null}
+                      selected={settingValue(current, setting) === option.value}
                       onPress={() => setSetting(setting.id, option.value)}
                     />
                   ))}
-                </View>
+                </Tray>
               </View>
             ))}
-            <Text style={styles.heading}>Models</Text>
+            <SectionHeading>Models</SectionHeading>
           </>
         ) : null}
 
         {shown.length ? (
-          <View style={styles.list}>
-            {shown.map((entry, index) => (
-              <Fragment key={entry.id}>
-                {index > 0 ? <View style={styles.divider} /> : null}
+          <Tray>
+            {shown.map((entry) => (
                 <SettingsRow
+                  key={entry.id}
                   label={entry.name}
                   value={entry.provider}
                   showChevron={false}
-                  accessory={entry.id === chosen?.pick.model ? check : null}
+                  selected={entry.id === chosen?.pick.model}
                   onPress={() => pickModel(entry.id)}
                 />
-              </Fragment>
             ))}
-          </View>
+          </Tray>
         ) : catalog ? (
           <Text style={styles.empty}>
             {needle ? "No models match." : "No models from this provider yet."}
@@ -161,31 +173,9 @@ export default function ModelsScreen() {
 }
 
 const useStyles = themedStyles((colors) => ({
-  heading: {
-    color: colors.muted,
-    fontSize: 15,
-    marginTop: 20,
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
   settings: {
     paddingTop: 14,
-    paddingHorizontal: 14,
     gap: 6,
-  },
-  // In line with the headings over it.
-  list: {
-    paddingHorizontal: 4,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.stroke,
   },
   loading: {
     paddingVertical: 24,

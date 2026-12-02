@@ -296,12 +296,12 @@ export function ProjectScreen({
       }
     >
       {normalChat ? (
-        <Icon name="chat" size={20} color={colors.content} />
+        <Icon name="chat" size={20} color={colors.onSea} />
       ) : (
         <ProjectMascot
           project={project.path}
           name={project.mascot}
-          color={project.color}
+          color={colors.onSea}
           size={20}
         />
       )}
@@ -309,7 +309,7 @@ export function ProjectScreen({
   );
   const settingsButton = (
     <ProjectHeaderButton label="Settings" onPress={openSettings}>
-      <Icon name="settings" size={22} color={colors.content} />
+      <Icon name="settings" size={22} color={colors.onSea} />
     </ProjectHeaderButton>
   );
 
@@ -369,6 +369,7 @@ export function ProjectScreen({
         )
       }
       // The composer, its blur and all, slides off with the new session's page.
+      busy={!!sessionId && conversation.busy}
       dockStyle={sessionId ? undefined : pages.slide}
       composer={
         <Composer

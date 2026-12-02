@@ -24,6 +24,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MONO } from "@/features/changes/diffTheme";
+import { FRINGE_REACH } from "@/ui/Cloth";
 import { themedStyles, useScheme, withAlpha } from "@/ui/theme";
 
 /** A diff line's colours: its row, its gutter and its number and sign. */
@@ -141,7 +142,7 @@ function WrappedList({ rows, palette, signs, footer }: ListProps) {
       initialNumToRender={60}
       maxToRenderPerBatch={60}
       windowSize={12}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, styles.underFringe]}
       ListFooterComponent={footer}
     />
   );
@@ -218,9 +219,9 @@ function PannedList({
     sideways.current?.scrollTo({ x: 0, animated: false });
   }, [resetKey]);
 
-  // Both columns pad by the header and home indicator themselves: iOS would
+  // Both columns pad by the header, its fringe and the home indicator themselves: iOS would
   // inset only one of them on its own, and the numbers would drift off their lines.
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useHeaderHeight() + FRINGE_REACH;
   const bottom = useSafeAreaInsets().bottom;
   const shared = {
     contentInsetAdjustmentBehavior: "never" as const,
@@ -421,6 +422,9 @@ const useStyles = themedStyles((colors) => ({
   },
   content: {
     paddingBottom: 40,
+  },
+  underFringe: {
+    paddingTop: FRINGE_REACH,
   },
   hidden: {
     opacity: 0,

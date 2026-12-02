@@ -86,7 +86,7 @@ export function HandworkTabs({ tabs, activeId, titleOf, running, unread, attenti
     return () => { element.removeEventListener('scroll', update); resize.disconnect(); };
   }, [tabs.length]);
 
-  return <div ref={bind} className="handwork-tabs" role="tablist" aria-label="Open chats">
+  return <><div ref={bind} className="handwork-tabs" role="tablist" aria-label="Open chats">
     {tabs.map(tab => {
       const title = titleOf(tab);
       const active = tab.id === activeId;
@@ -110,6 +110,8 @@ export function HandworkTabs({ tabs, activeId, titleOf, running, unread, attenti
         <button type="button" className="handwork-tab-close" aria-label={`Close ${title}`} title={`Close tab (${shortcutLabel('Mod+W')})`} disabled={closeDisabled} onClick={() => onClose(tab.id)}><X width={12} height={12} aria-hidden /></button>
       </div>;
     })}
+  </div>
+    {/* Beside the strip, so it stays in reach however many tabs there are. */}
     <button type="button" className="handwork-new-tab" aria-label="New chat" title={`New chat (${shortcutLabel('Mod+N')})`} disabled={newDisabled} onClick={onNew}><Plus width={14} height={14} aria-hidden /></button>
-  </div>;
+  </>;
 }

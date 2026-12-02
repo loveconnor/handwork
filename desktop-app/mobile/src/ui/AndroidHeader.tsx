@@ -16,8 +16,8 @@ export function androidBackHeader(title: ReactNode): NativeStackNavigationOption
 }
 
 function AndroidBackTitle({ children }: { children: ReactNode }) {
-  const colors = useColors();
-  const styles = useStyles();
+  const colors = useColors("sea");
+  const styles = useStyles("sea");
   return (
     <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back"

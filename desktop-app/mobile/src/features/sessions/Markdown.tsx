@@ -7,12 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { FileTypeIcon } from "@/features/files/FileTypeIcon";
 import { GeneratedChatContext } from "./GeneratedChatContext";
 import { GeneratedChatBlock } from "./GeneratedChatBlock";
-import { withAlpha, themedStyles, useColors } from "@/ui/theme";
+import { FONTS, withAlpha, themedStyles, useColors } from "@/ui/theme";
 
 import {
   numberWords,
@@ -23,7 +23,7 @@ import {
 } from "./markdownParser";
 import { closeOpenMarkers, useStreamedText, useWordFade, type WordClock } from "./wordReveal";
 
-const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+const MONO = "JetBrainsMono-Regular";
 
 /** Prose inside a fold: the agent talking while it works, one notch quieter. */
 const Muted = createContext(false);
@@ -369,7 +369,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: "600",
   },
   em: {
-    fontStyle: "italic",
+    fontFamily: FONTS.italic,
   },
   strike: {
     textDecorationLine: "line-through",

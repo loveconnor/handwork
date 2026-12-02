@@ -2,12 +2,15 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { MessageScroller } from 'honestui/ai/message-scroller';
+import { HandworkSelvedge } from './HandworkSelvedge';
+import { useComposerGlide } from '@/lib/use-composer-glide';
 
 export function HandworkConversation({ landing, sessionKey, busy, footer, overlay, children }: {
   landing: boolean; sessionKey: string; busy: boolean; footer: ReactNode; children: ReactNode;
   /** Floats over the transcript, such as the find bar. */
   overlay?: ReactNode;
 }) {
+  const threadRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLElement>(null);
   const following = useRef(true);
@@ -30,20 +33,21 @@ export function HandworkConversation({ landing, sessionKey, busy, footer, overla
     return () => observer.disconnect();
   }, [landing]);
 
-  return <div data-slot="chat-thread" className={`handwork-thread ${landing ? 'is-landing' : ''}`} style={{ '--handwork-composer-height': `${composerHeight}px` } as CSSProperties}>
+  useComposerGlide(footerRef, landing);
+
+  return <div ref={threadRef} data-slot="chat-thread" className={`handwork-thread ${landing ? 'is-landing' : ''}`} style={{ '--handwork-composer-height': `${composerHeight}px` } as CSSProperties}>
     {landing ? <div role="log" aria-label="Handwork conversation">{children}</div> : <MessageScroller
       key={sessionKey}
       viewportRef={viewportRef}
       smooth={false}
       onFollowChange={value => { following.current = value; }}
       label="Handwork conversation"
-      navigation="rail"
-      navigationLabel="Chat message navigation"
       busy={busy}
       className="handwork-message-scroller"
       viewportClassName="handwork-message-viewport"
       contentClassName="handwork-message-content"
     >{children}</MessageScroller>}
+    {!landing && <HandworkSelvedge key={`edge-${sessionKey}`} viewportRef={viewportRef} busy={busy} />}
     {overlay}
     <div ref={footerRef} data-slot="chat-thread-footer">{footer}</div>
   </div>;

@@ -13,6 +13,8 @@ import Animated, {
 import { relativeTime } from "@/features/workspace/relativeTime";
 import type { SessionSummary } from "@/features/workspace/types";
 import { Icon, type IconName } from "@/ui/Icon";
+import { MONO } from "@/features/changes/diffTheme";
+import { Key } from "@/ui/Tray";
 import { radii, withAlpha, themedStyles, useColors } from "@/ui/theme";
 
 import { ProviderLogo } from "./ProviderLogo";
@@ -78,8 +80,9 @@ export function SessionCard({
       }}
       style={({ pressed }) => [
         detailed ? styles.card : styles.row,
+        detailed && session.busy && styles.cardBusy,
         active && styles.active,
-        pressed && !active && styles.pressed,
+        pressed && !active && (detailed ? styles.cardPressed : styles.pressed),
       ]}
     >
       {detailed ? (
@@ -147,33 +150,37 @@ function SessionDetails({ session }: { session: SessionSummary }) {
   const model = session.modelName || session.model;
   return (
     <>
-      <View style={styles.line}>
-        <Text style={styles.cardTitle} numberOfLines={1}>
-          {session.title}
-        </Text>
-        {session.busy ? (
-          <View style={styles.status}>
-            <TerminalSpinner style={styles.statusLabel} />
-            <Text style={styles.statusLabel}>Working...</Text>
-          </View>
-        ) : (
-          <Text style={styles.time}>{relativeTime(session.updatedAt)}</Text>
-        )}
-      </View>
-      <View style={styles.line}>
-        <View style={styles.branch}>
-          <Icon name="branch" size={13} color={colors.faint} />
-          <Text style={[styles.meta, !session.branch && styles.noBranch]} numberOfLines={1}>
-            {session.branch || "No branch"}
+      <Key
+        size={40}
+        icon={
+          session.busy ? (
+            <TerminalSpinner style={styles.working} />
+          ) : (
+            <ProviderLogo harness={session.harness} size={20} color={colors.content} />
+          )
+        }
+      />
+      <View style={styles.details}>
+        <View style={styles.line}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {session.title}
+          </Text>
+          <Text style={session.busy ? styles.statusLabel : styles.time}>
+            {session.busy ? "Working" : relativeTime(session.updatedAt)}
           </Text>
         </View>
-        <View style={styles.model}>
+        <View style={styles.line}>
+          <View style={styles.branch}>
+            {session.branch ? <Icon name="branch" size={12} color={colors.faint} /> : null}
+            <Text style={[styles.meta, !!session.branch && styles.mono]} numberOfLines={1}>
+              {session.branch || "No branch"}
+            </Text>
+          </View>
           {model ? (
-            <Text style={styles.meta} numberOfLines={1}>
+            <Text style={[styles.meta, styles.model]} numberOfLines={1}>
               {model}
             </Text>
           ) : null}
-          <ProviderLogo harness={session.harness} size={14} color={colors.muted} />
         </View>
       </View>
     </>
@@ -293,11 +300,29 @@ const useStyles = themedStyles((colors) => ({
     textAlign: "center",
   },
   card: {
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderRadius: radii.row,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 8,
+    borderRadius: 18,
     borderCurve: "continuous",
+    backgroundColor: colors.tray,
+    borderWidth: 1,
+    borderColor: withAlpha(colors.content, 0.06),
+  },
+  cardPressed: {
+    backgroundColor: colors.key,
+    transform: [{ scale: 0.985 }],
+  },
+  cardBusy: {
+    borderColor: withAlpha(colors.accent, 0.45),
+    boxShadow: `0px 0px 18px ${withAlpha(colors.accent, 0.18)}`,
+  },
+  details: {
+    flex: 1,
+    gap: 3,
   },
   line: {
     flexDirection: "row",
@@ -308,21 +333,17 @@ const useStyles = themedStyles((colors) => ({
     flex: 1,
     color: colors.content,
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "500",
   },
   time: {
     color: colors.faint,
     fontSize: 13,
     fontVariant: ["tabular-nums"],
   },
-  status: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
   statusLabel: {
     color: colors.accent,
     fontSize: 13,
+    fontWeight: "500",
   },
   branch: {
     flex: 1,
@@ -331,19 +352,16 @@ const useStyles = themedStyles((colors) => ({
     gap: 5,
   },
   model: {
-    flexShrink: 1,
     maxWidth: "50%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+  },
+  mono: {
+    fontFamily: MONO,
+    fontSize: 12,
   },
   meta: {
     flexShrink: 1,
     color: colors.muted,
     fontSize: 13,
-  },
-  noBranch: {
-    color: colors.faint,
   },
   actions: {
     flexDirection: "row",

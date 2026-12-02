@@ -52,3 +52,9 @@ test('old JSON submissions also display as cards without duplicate fields', () =
   });
   assert.equal(actionSubmission('Plan a trip.\n\nAction context:\ninvalid JSON'), null);
 });
+
+test('a message with its own headings and lists stays a message', () => {
+  assert.equal(actionSubmission('Read the billing module.\n\nAlso:\n- check the tests\n- keep the names'), null);
+  assert.equal(actionSubmission('Read the billing module.\n\nRules:\n\nKeep the names.'), null);
+  assert.deepEqual(actionSubmission('Plan a trip.\n\nCity: \nDays: 3').fields, [{ label: 'City', value: '' }, { label: 'Days', value: '3' }]);
+});

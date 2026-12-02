@@ -153,37 +153,6 @@ private final class TranscriptDecorationCanvas: UIView {
             y: top, width: 2, height: model.height - top - (p["bottom"] as? CGFloat ?? 0)))
       }
     }
-    if model.tailRadius > 0 {
-      let r = model.tailRadius
-      let size = r * 4 / 3
-      context.saveGState()
-      context.translateBy(x: model.cardRect.maxX, y: model.cardRect.maxY + r / 3 - size)
-      context.scaleBy(x: -size / 24, y: size / 24)
-      let path = UIBezierPath()
-      path.move(to: CGPoint(x: 9, y: 15.6))
-      path.addCurve(
-        to: CGPoint(x: 9.05, y: 18.6), controlPoint1: CGPoint(x: 9.05, y: 16.3),
-        controlPoint2: CGPoint(x: 9.05, y: 17.4))
-      path.addCurve(
-        to: CGPoint(x: 7.4, y: 22.6), controlPoint1: CGPoint(x: 9.05, y: 20),
-        controlPoint2: CGPoint(x: 8.3, y: 21.4))
-      path.addQuadCurve(to: CGPoint(x: 7.8, y: 23.5), controlPoint: CGPoint(x: 6.9, y: 23.4))
-      path.addCurve(
-        to: CGPoint(x: 13.2, y: 21.5), controlPoint1: CGPoint(x: 9.6, y: 23.3),
-        controlPoint2: CGPoint(x: 11.6, y: 22.3))
-      path.addCurve(
-        to: CGPoint(x: 17.2, y: 18.8), controlPoint1: CGPoint(x: 15, y: 20.5),
-        controlPoint2: CGPoint(x: 16.2, y: 19.6))
-      path.addCurve(
-        to: CGPoint(x: 19.6, y: 18), controlPoint1: CGPoint(x: 17.9, y: 18.25),
-        controlPoint2: CGPoint(x: 18.6, y: 18))
-      path.addLine(to: CGPoint(x: 18, y: 18))
-      path.addQuadCurve(to: CGPoint(x: 9, y: 15.6), controlPoint: CGPoint(x: 13.1, y: 18))
-      path.close()
-      UIColor.transcriptHex(model.style.bubble).setFill()
-      path.fill()
-      context.restoreGState()
-    }
     if model.kind == "table" {
       let rect = model.horizontalRect
       let hairline: CGFloat = 1 / (window?.screen.scale ?? 3)
@@ -303,6 +272,28 @@ final class TranscriptRowView: UIView, UIScrollViewDelegate {
   private var synchronizing = false
   private var presentationActive = true
 
+  /// A slip's outline: rounded, but for the corner it was torn off at.
+  private static func slip(_ size: CGSize, radius: CGFloat, torn: CGFloat) -> CALayer {
+    let r = min(radius, size.height / 2, size.width / 2)
+    let path = UIBezierPath()
+    path.addArc(
+      withCenter: CGPoint(x: r, y: r), radius: r, startAngle: .pi, endAngle: 1.5 * .pi,
+      clockwise: true)
+    path.addArc(
+      withCenter: CGPoint(x: size.width - r, y: r), radius: r, startAngle: 1.5 * .pi, endAngle: 0,
+      clockwise: true)
+    path.addArc(
+      withCenter: CGPoint(x: size.width - torn, y: size.height - torn), radius: torn,
+      startAngle: 0, endAngle: 0.5 * .pi, clockwise: true)
+    path.addArc(
+      withCenter: CGPoint(x: r, y: size.height - r), radius: r, startAngle: 0.5 * .pi,
+      endAngle: .pi, clockwise: true)
+    path.close()
+    let mask = CAShapeLayer()
+    mask.path = path.cgPath
+    return mask
+  }
+
   override init(frame: CGRect) {
     super.init(frame: frame)
     isOpaque = false
@@ -369,7 +360,10 @@ final class TranscriptRowView: UIView, UIScrollViewDelegate {
       view.isHidden = false
       view.frame = surface.rect
       view.backgroundColor = surface.color
-      view.layer.cornerRadius = surface.radius
+      view.layer.cornerRadius = surface.torn == nil ? surface.radius : 0
+      view.layer.mask = surface.torn.map {
+        Self.slip(surface.rect.size, radius: surface.radius, torn: $0)
+      }
       view.layer.maskedCorners = surface.corners
       view.layer.borderColor = surface.border?.cgColor
       view.layer.borderWidth = surface.border == nil ? 0 : 1 / (window?.screen.scale ?? 3)

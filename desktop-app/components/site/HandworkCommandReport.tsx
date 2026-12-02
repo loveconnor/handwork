@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { HandworkDialogCloth } from './HandworkDialogCloth';
 import { Button } from '@/components/ui/button';
 import type { DesktopAPI } from '@/lib/desktop-api';
 
@@ -33,7 +34,7 @@ export default function HandworkCommandReport({ command, api, onClose }: { comma
   const failure = error && error.command === command ? error.message : undefined;
   return <Dialog open={!!command} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogPopup className="handwork-command-report" finalFocus={() => document.querySelector<HTMLTextAreaElement>('[data-slot="prompt-bar-input"]')}>
-      <DialogHeader><DialogTitle>{command ? titles[command] : 'Terminal report'}</DialogTitle><DialogDescription>Read directly from Handwork. No message is sent.</DialogDescription></DialogHeader>
+      <DialogHeader><HandworkDialogCloth fit /><DialogTitle>{command ? titles[command] : 'Terminal report'}</DialogTitle><DialogDescription>Read directly from Handwork. No message is sent.</DialogDescription></DialogHeader>
       <DialogBody>
         {failure ? <p role="alert">{failure}</p> : shown ? <>{shown.exitCode !== 0 && <p role="status" className="handwork-report-warning">Finished with issues (code {shown.exitCode}).</p>}<ReportValue value={shown.data} /></> : <p role="status">Loading report…</p>}
       </DialogBody>

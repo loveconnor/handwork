@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { gloss } from "@/ui/Tray";
 import { themedStyles, useColors, useScheme } from "@/ui/theme";
 
 /** Takes a pairing link copied from the desktop, the keyboard up as it opens. */
@@ -112,18 +113,20 @@ const useStyles = themedStyles((colors) => ({
   input: {
     color: colors.content,
     fontSize: 16,
-    backgroundColor: colors.background,
+    backgroundColor: colors.tray,
+    borderWidth: 1,
+    borderColor: colors.stroke,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 15,
   },
   button: {
-    backgroundColor: colors.inverseSurface,
+    ...gloss(colors.sea),
     borderRadius: 32,
     padding: 17,
     alignItems: "center",
   },
-  buttonLabel: { color: colors.inverse, fontSize: 16, fontWeight: "600" },
+  buttonLabel: { color: colors.onSea, fontSize: 16, fontWeight: "600" },
   dimmed: { opacity: 0.4 },
   pressed: { opacity: 0.8 },
 }));

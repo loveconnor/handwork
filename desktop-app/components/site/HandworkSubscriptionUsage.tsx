@@ -102,12 +102,11 @@ export function HandworkSubscriptionUsage({ api, active, compact = false, provid
   // repeated logo and name and reads as a quiet sub-section of that row.
   const details = <section className={styles.usage} data-inline={!compact || undefined} aria-labelledby={titleId} aria-busy={loading}>
     <div className={styles.header}>
-      {compact && <span className={styles.mark} aria-hidden><ProviderLogo provider={provider} size={16} /></span>}
-      <div className={styles.heading}>
-        <span id={titleId} className={styles.title}>{compact ? `${name} usage` : <>Usage<span className="sr-only"> for {name}</span></>}{usage?.plan && <span className={styles.plan}>{usage.plan.replaceAll('_', ' ')}</span>}</span>
-        <span className={styles.updated}>{usage?.source === 'sdk-events' && !updatedAt ? 'No report yet' : updatedLabel(updatedAt, now, !!api)}</span>
-      </div>
-      <Button size="icon-sm" variant="ghost" className={styles.refresh} disabled={!api || !active || loading} onClick={() => { refresh.current(); void loadResets(); }} aria-label={`Refresh ${name} subscription usage`} title="Refresh">
+      {compact && <ProviderLogo provider={provider} size={18} />}
+      <span id={titleId} className={styles.title}>{compact ? <>{name}<span className="sr-only"> usage</span></> : <>Usage<span className="sr-only"> for {name}</span></>}</span>
+      {usage?.plan && <span className={styles.plan}>{usage.plan.replaceAll('_', ' ')}</span>}
+      <span className={styles.updated}>{usage?.source === 'sdk-events' && !updatedAt ? 'No report yet' : updatedLabel(updatedAt, now, !!api)}</span>
+      <Button size="icon-sm" variant="ghost" className={styles.refresh} disabled={!api || !active || loading} onClick={() => { refresh.current(); void loadResets(); }} aria-label={`Refresh ${name} subscription usage`} title={provider === 'claude' ? 'Refresh (doesn’t use any messages)' : 'Refresh'}>
         <RefreshCw aria-hidden width={14} height={14} className={loading ? 'motion-safe:animate-spin' : undefined} />
       </Button>
     </div>
@@ -125,26 +124,27 @@ export function HandworkSubscriptionUsage({ api, active, compact = false, provid
         const key = credit?.id ?? `unlisted-${index}`;
         const mine = step?.key === key ? step : undefined;
         const busy = step?.phase === 'using';
+        // A reset is spent once, so it is a ticket: what it is, and the stub you hand over.
         return <article key={key} className={styles.credit}>
           <div className={styles.creditText}>
             <span role="heading" aria-level={4} className={styles.creditTitle}>{credit?.title || `Reset ${index + 1}`}</span>
             {credit?.description && <p>{credit.description}</p>}
           </div>
           <div className={styles.creditFoot}>
-            <span className={styles.expiry} title={credit?.expiresAt ? new Date(credit.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined}>{resetCreditExpiry(credit?.expiresAt ?? null, now)}</span>
+            {mine?.phase === 'confirming' ? <span /> : <span className={styles.expiry} title={credit?.expiresAt ? new Date(credit.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined}>{resetCreditExpiry(credit?.expiresAt ?? null, now)}</span>}
             {mine?.phase === 'using' ? <span className={styles.applying} role="status"><LoaderCircle aria-hidden width={12} height={12} className="motion-safe:animate-spin" />Applying…</span>
               : mine?.phase === 'confirming' ? <span className={styles.confirm}>
                 <Button size="xs" variant="ghost" onClick={() => setStep(undefined)}>Cancel</Button>
                 <Button size="xs" className={styles.spend} onClick={() => void spendReset(credit, key)}>Use now</Button>
               </span>
-              : <Button size="xs" variant="outline" className={styles.use} disabled={!api || busy} onClick={() => setStep({ key, phase: 'confirming' })}>Use reset</Button>}
+              : <Button size="xs" className={styles.use} disabled={!api || busy} onClick={() => setStep({ key, phase: 'confirming' })}>Use reset</Button>}
           </div>
           {mine?.phase === 'confirming' && <p className={styles.confirmText}>This restores your full Codex allowance now and can’t be undone.</p>}
         </article>;
       })}</div>
     </section>}
     {finished && <p className={styles.outcome} data-good={finished.good || undefined} data-failed={finished.phase === 'failed' || undefined} role="status">{finished.message}</p>}
-    <p className={styles.note}>{provider === 'claude' ? 'Shared across your Claude account. Refreshing doesn’t use any messages.' : 'Shared across apps using your Codex subscription.'}</p>
+    {compact && <p className={styles.note}>{provider === 'claude' ? 'Shared across your Claude account.' : 'Shared across apps using your Codex subscription.'}</p>}
   </section>;
 
   if (!compact) return details;
@@ -161,14 +161,16 @@ function UsageWindow({ item, now }: { item: SubscriptionUsageWindow; now: number
   const state = usageWindowState(item, now);
   const exactReset = item.resetsAt === null ? undefined : shortDate(item.resetsAt, now);
   const label = /limit$/i.test(item.label) ? item.label : `${item.label} limit`;
-  return <div className={styles.window}>
-    <div className={styles.windowHeader}><span>{label}</span><span className={styles.remaining} data-low={state.low || undefined}>{state.remaining === null ? 'Awaiting update' : `${state.remaining}% left`}</span></div>
-    <div className={styles.track} role={state.remaining === null ? undefined : 'meter'} aria-hidden={state.remaining === null || undefined} aria-label={state.remaining === null ? undefined : `${item.label} allowance remaining`} aria-valuemin={state.remaining === null ? undefined : 0} aria-valuemax={state.remaining === null ? undefined : 100} aria-valuenow={state.remaining ?? undefined} aria-valuetext={state.remaining === null ? 'Awaiting updated allowance' : `${state.remaining}% remaining`}>
-      <span className={styles.fill} data-low={state.low || undefined} style={{ transform: `scaleX(${(state.remaining ?? 0) / 100})` }} />
+  return <div className={styles.window} data-low={state.low || undefined}>
+    <div className={styles.reading}>
+      <span className={styles.remaining}>{state.remaining === null ? <span className={styles.waiting}>Awaiting update</span> : <>{state.remaining}<small>% left</small></>}</span>
+      <span className={styles.about}>
+        <span className={styles.label}>{label}</span>
+        <span className={styles.reset} title={exactReset}>{state.exhausted && 'Limit reached · '}{item.resetsAt === null ? usageResetLabel(null, now) : <time dateTime={new Date(item.resetsAt).toISOString()}>{usageResetLabel(item.resetsAt, now)}</time>}</span>
+      </span>
     </div>
-    <div className={styles.reset}>
-      <span>{state.exhausted && <span className={styles.limit}>Limit reached · </span>}{item.resetsAt === null ? usageResetLabel(null, now) : <time dateTime={new Date(item.resetsAt).toISOString()}>{usageResetLabel(item.resetsAt, now)}</time>}</span>
-      {exactReset && <span className={styles.exact}>{exactReset}</span>}
+    <div className={styles.track} role={state.remaining === null ? undefined : 'meter'} aria-hidden={state.remaining === null || undefined} aria-label={state.remaining === null ? undefined : `${item.label} allowance remaining`} aria-valuemin={state.remaining === null ? undefined : 0} aria-valuemax={state.remaining === null ? undefined : 100} aria-valuenow={state.remaining ?? undefined} aria-valuetext={state.remaining === null ? 'Awaiting updated allowance' : `${state.remaining}% remaining`}>
+      <span className={styles.fill} style={{ transform: `scaleX(${(state.remaining ?? 0) / 100})` }} />
     </div>
   </div>;
 }
@@ -183,5 +185,5 @@ function updatedLabel(at: number | undefined, now: number, desktop: boolean) {
   if (!desktop) return 'Desktop app only';
   if (!at) return 'Checking…';
   const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  return minutes === 0 ? 'Updated just now' : minutes < 60 ? `Updated ${minutes}m ago` : `Updated ${Math.floor(minutes / 60)}h ago`;
+  return minutes === 0 ? 'just now' : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes / 60)}h ago`;
 }

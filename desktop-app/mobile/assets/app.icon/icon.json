@@ -1,12 +1,38 @@
 {
   "fill": {
-    "solid": "srgb:0.94000,0.94000,0.94000,1.00000"
+    "linear-gradient": [
+      "srgb:0.27451,0.50980,1.00000,1.00000",
+      "srgb:0.09412,0.29020,0.87843,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
   },
   "fill-specializations": [
     {
       "appearance": "dark",
       "value": {
-        "solid": "srgb:0.10000,0.10000,0.10000,1.00000"
+        "linear-gradient": [
+          "srgb:0.17255,0.17255,0.19608,1.00000",
+          "srgb:0.05490,0.05490,0.06667,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1
+          }
+        }
       }
     }
   ],
@@ -14,26 +40,81 @@
     {
       "layers": [
         {
-          "name": "Handwork",
-          "image-name": "handwork.svg",
-          "position": {
-            "scale": 1.25,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          },
+          "name": "Cloth",
+          "image-name": "cloth.svg",
           "glass": true,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.07000,0.07000,0.07000,1.00000"
+                "linear-gradient": [
+                  "srgb:0.54902,0.72157,1.00000,1.00000",
+                  "srgb:0.43922,0.64314,1.00000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.94000,0.94000,0.94000,1.00000"
+                "linear-gradient": [
+                  "srgb:0.32941,0.55686,1.00000,1.00000",
+                  "srgb:0.11765,0.32157,0.96471,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,0.50000"
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "name": "Handwork",
+          "image-name": "handwork.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.98039,0.98039,0.98824,1.00000"
               }
             },
             {
@@ -46,8 +127,8 @@
         }
       ],
       "shadow": {
-        "kind": "none",
-        "opacity": 0
+        "kind": "neutral",
+        "opacity": 0.5
       },
       "translucency": {
         "enabled": false,

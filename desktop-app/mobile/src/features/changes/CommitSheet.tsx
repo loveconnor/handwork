@@ -15,6 +15,7 @@ import {
 import { Icon, type IconName } from "@/ui/Icon";
 
 import type { GitAction, GitStatus } from "@/features/connection/useProjectGit";
+import { gloss } from "@/ui/Tray";
 import { withAlpha, themedStyles, useColors, useScheme } from "@/ui/theme";
 
 import { formatCount } from "./diffTheme";
@@ -240,6 +241,8 @@ export function CommitSheet({
       onDismiss={onDismiss}
       snapPoints={[{ height }]}
       contentPadding={0}
+      // Solid: glass smears the blue of the button under it.
+      containerColor={colors.surface}
       // Fill the whole sheet, so the hosted view takes its real size and the
       // buttons rest on its bottom edge rather than where the content ends.
       modifiers={[
@@ -331,9 +334,9 @@ export function CommitSheet({
                     ]}
                   >
                     {busy === "commit" ? (
-                      <ActivityIndicator size="small" color={colors.inverse} />
+                      <ActivityIndicator size="small" color={colors.onSea} />
                     ) : (
-                      <Icon name="check" size={18} color={colors.inverse} />
+                      <Icon name="check" size={18} color={colors.onSea} />
                     )}
                     <Text style={[styles.label, styles.primaryLabel]}>Commit</Text>
                   </Pressable>
@@ -503,9 +506,7 @@ const useStyles = themedStyles((colors) => ({
     paddingRight: 28,
     borderRadius: BUTTON / 2,
   },
-  primary: {
-    backgroundColor: colors.inverseSurface,
-  },
+  primary: gloss(colors.sea),
   secondary: {
     backgroundColor: withAlpha(colors.content, 0.07),
   },
@@ -516,7 +517,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: "600",
   },
   primaryLabel: {
-    color: colors.inverse,
+    color: colors.onSea,
   },
   dimmed: {
     opacity: 0.4,

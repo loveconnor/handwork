@@ -106,6 +106,9 @@ export type SidebarNavProps = Omit<React.ComponentProps<"nav">, "children" | "co
   onThreadSelect: (threadId: string) => void
   /** Passing it adds the New chat button. */
   onNewChat?: () => void
+  /** Where the next chat starts, under the New chat label. */
+  newChatDetail?: string
+  newChatShortcut?: string
   /** Shown at the bottom. Hidden when collapsed. */
   footer?: React.ReactNode
   /** Compact actions retained in the collapsed icon rail. */
@@ -134,6 +137,8 @@ function SidebarNav({
   activeThreadId,
   onThreadSelect,
   onNewChat,
+  newChatDetail,
+  newChatShortcut,
   footer,
   collapsedFooter,
   collapsedNewChat,
@@ -229,10 +234,10 @@ function SidebarNav({
                   openOnHover
                   delay={150}
                   closeDelay={200}
-                  className={cn(row, "w-[var(--hui-space-9,32px)]")}
+                  className={cn(row, "sidebar-new-chat w-[var(--hui-space-9,32px)]")}
                   aria-label={labels.newChat}
                 >
-                  <SquarePenIcon aria-hidden="true" />
+                  <span className="sidebar-new-chat-tile" aria-hidden="true"><SquarePenIcon /></span>
                 </MenuTrigger>
                 <MenuPopup side="right" align="start" sideOffset={10} data-slot="sidebar-new-chat-menu">
                   {collapsedNewChat}
@@ -241,23 +246,31 @@ function SidebarNav({
             ) : (
               <RailTooltip label={labels.newChat} collapsed={isCollapsed}><button
                 type="button"
-                className={cn(row, isCollapsed && "w-[var(--hui-space-9,32px)]")}
+                className={cn(row, isCollapsed && "w-[var(--hui-space-9,32px)]", "sidebar-new-chat")}
                 aria-label={isCollapsed ? labels.newChat : undefined}
                 onClick={onNewChat}
               >
-                <SquarePenIcon aria-hidden="true" />
-                {!isCollapsed && <span data-sidebar-fade className="min-w-0 truncate">{labels.newChat}</span>}
+                <span className="sidebar-new-chat-tile" aria-hidden="true"><SquarePenIcon /></span>
+                {!isCollapsed && (
+                  <>
+                    <span data-sidebar-fade className="sidebar-new-chat-text">
+                      <span>{labels.newChat}</span>
+                      {newChatDetail && <small>{newChatDetail}</small>}
+                    </span>
+                    {newChatShortcut && <kbd data-sidebar-fade aria-hidden="true">{newChatShortcut}</kbd>}
+                  </>
+                )}
               </button></RailTooltip>
             )}
           </li>
         )}
         {items.map((item) => (
           <li key={item.id}>
-            <RailTooltip label={item.label} collapsed={isCollapsed}><button
+            <RailTooltip label={item.badge ? `${item.label} ${item.badge}` : item.label} collapsed><button
               type="button"
               className={cn(row, currentPage, isCollapsed && "w-[var(--hui-space-9,32px)]")}
               aria-current={item.id === activeItemId ? "page" : undefined}
-              aria-label={isCollapsed ? item.label : undefined}
+              aria-label={item.label}
               onClick={() => onNavigate(item.id)}
             >
               <span aria-hidden="true" className="flex shrink-0">
@@ -267,7 +280,7 @@ function SidebarNav({
                 <>
                   <span data-sidebar-fade className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.badge && (
-                    <span className="shrink-0 tabular-nums text-[var(--hui-color-foreground-base-secondary)]">
+                    <span data-sidebar-fade data-slot="sidebar-badge" aria-hidden="true" className="shrink-0 tabular-nums text-[var(--hui-color-foreground-base-secondary)]">
                       {item.badge}
                     </span>
                   )}

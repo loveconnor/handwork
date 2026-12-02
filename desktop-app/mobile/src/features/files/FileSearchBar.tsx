@@ -1,28 +1,30 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Pressable, TextInput } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useKeyboardLift, useSessionLayout } from "@/features/sessions/SessionScreen";
 import { Icon } from "@/ui/Icon";
-import { LiquidView } from "@/ui/LiquidView";
-import { themedStyles, useColors, useScheme } from "@/ui/theme";
+import { inkStyle } from "@/ui/Tray";
+import { OnSurface, themedStyles, useColors, useScheme } from "@/ui/theme";
 
 /** The pill's height: the resting composer's, so the pages' bottoms match. */
 export const SEARCH_BAR = 50;
 
 /**
  * The Files and Sessions pages' search field, where the composer rests on the chat page:
- * a glass pill that rides up with the keyboard. While it has focus a round
+ * a pill of ink that rides up with the keyboard. While it has focus a round
  * button beside it clears the search and lets go of the keyboard, as the
  * system's search field does.
  */
-export function FileSearchBar({
-  value,
-  onChange,
-  placeholder = "Search files",
-  autoFocus,
-  accessory,
-}: {
+export function FileSearchBar(props: SearchBarProps) {
+  return (
+    <OnSurface value="ink">
+      <InkSearchBar {...props} />
+    </OnSurface>
+  );
+}
+
+type SearchBarProps = {
   value: string;
   onChange: (text: string) => void;
   placeholder?: string;
@@ -30,7 +32,15 @@ export function FileSearchBar({
   /** A round button beside the field, such as a filter; the close button
    *  takes its place while the field has focus. */
   accessory?: ReactNode;
-}) {
+};
+
+function InkSearchBar({
+  value,
+  onChange,
+  placeholder = "Search files",
+  autoFocus,
+  accessory,
+}: SearchBarProps) {
   const scheme = useScheme();
   const colors = useColors();
   const styles = useStyles();
@@ -46,9 +56,7 @@ export function FileSearchBar({
 
   return (
     <Animated.View style={[styles.dock, { bottom: dockBottom }, lift]}>
-      {/* No onPress: it would wrap the glass in a Pressable that doesn't
-          stretch across the row. The field inside takes the taps instead. */}
-      <LiquidView fill style={styles.field} innerStyle={styles.fieldInner}>
+      <View style={[styles.ink, styles.field]}>
         <Icon name="search" size={20} color={colors.muted} />
         <TextInput
           ref={input}
@@ -78,16 +86,16 @@ export function FileSearchBar({
             <Icon name="close" size={12} color={colors.inverse} />
           </Pressable>
         ) : null}
-      </LiquidView>
+      </View>
       {focused ? (
-        <LiquidView
-          onPress={close}
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Close search"
-          borderRadius={SEARCH_BAR / 2}
-          innerStyle={styles.round}
+          onPress={close}
+          style={({ pressed }) => [styles.ink, styles.round, pressed && styles.pressed]}
         >
           <Icon name="close" size={20} />
-        </LiquidView>
+        </Pressable>
       ) : (
         accessory
       )}
@@ -104,14 +112,17 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: "row",
     gap: 10,
   },
+  ink: {
+    ...inkStyle(colors),
+    borderRadius: SEARCH_BAR / 2,
+  },
   field: {
     flex: 1,
-  },
-  fieldInner: {
+    flexDirection: "row",
+    alignItems: "center",
     height: SEARCH_BAR,
     gap: 10,
     paddingHorizontal: 18,
-    justifyContent: "flex-start",
   },
   input: {
     flex: 1,
@@ -127,8 +138,13 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: colors.muted,
   },
+  pressed: {
+    opacity: 0.7,
+  },
   round: {
     width: SEARCH_BAR,
     height: SEARCH_BAR,
+    alignItems: "center",
+    justifyContent: "center",
   },
 }));

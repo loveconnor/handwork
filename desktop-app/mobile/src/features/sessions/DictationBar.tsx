@@ -10,63 +10,35 @@ import {
 import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  AppState,
-  Linking,
-  Pressable,
-  Text,
-  View,
-  type LayoutChangeEvent,
-} from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from "react-native-reanimated";
+import { Alert, AppState, Linking } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 
-import { Icon } from "@/ui/Icon";
-import { themedStyles, useColors } from "@/ui/theme";
+import { meterLevel, prepareDictation, transcribe } from "./dictation";
+import { DictationPanel, HISTORY, isQuiet, METER_INTERVAL, type DictationPhase } from "./DictationPanel";
 
-import { formatElapsed, meterLevel, prepareDictation, transcribe } from "./dictation";
-
-const BUTTON = 36;
-/** Readings kept for the waveform, newest last. */
-const HISTORY = 64;
-/** How often the meter is read: each reading shifts the waveform a bar. */
-const METER_INTERVAL = 80;
-/** A bar and the gap after it. */
-const BAR_PITCH = 5;
-const BAR_WIDTH = 2;
-const WAVE_HEIGHT = 24;
 /** Long enough for a thought; the recording is transcribed when it ends. */
 const LIMIT_SECONDS = 5 * 60;
-const BAR_TIMING = { duration: 100, easing: Easing.out(Easing.quad) };
 
 const OPTIONS: RecordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
   isMeteringEnabled: true,
 };
 
-type Phase = "preparing" | "recording" | "transcribing" | "done";
+type Phase = DictationPhase | "done";
 
 /**
- * The composer's bottom row while dictating: cancel, the live waveform and its
- * time, and done. Mounted only while dictating, so the recorder is made then
+ * The composer's dictation: the recording behind its panel. Mounted only while dictating, so the recorder is made then
  * rather than with every composer. `onClose` gets the words heard, or null
  * when cancelled or nothing came of it; unmounting stops and discards the
  * recording.
  */
 export function DictationBar({ onClose }: { onClose: (words: string | null) => void }) {
-  const colors = useColors();
-  const styles = useStyles();
   const [phase, setPhase] = useState<Phase>("preparing");
   const stage = useRef<Phase>("preparing");
   const recorder = useRef<AudioRecorder | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [quiet, setQuiet] = useState(false);
+  const ticks = useSharedValue(0);
   const levels = useSharedValue<number[]>(Array(HISTORY).fill(0));
   // Read through a function: TypeScript keeps a ref's narrowing across awaits.
   const stopped = () => stage.current === "done";
@@ -172,19 +144,21 @@ export function DictationBar({ onClose }: { onClose: (words: string | null) => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The meter, read on a timer: each reading is the waveform's newest bar.
+  // The meter, read on a timer: each reading is the voice's newest column.
   useEffect(() => {
     if (phase !== "recording") return;
     const timer = setInterval(() => {
       const status = recorder.current?.getStatus();
       if (!status) return;
       const level = meterLevel(status.metering);
-      const history = levels.get();
-      levels.set([...history.slice(1), level]);
+      const history = [...levels.get().slice(1), level];
+      levels.set(history);
+      ticks.set(ticks.get() + 1);
+      setQuiet(isQuiet(history, ticks.get()));
       setSeconds(Math.floor(status.durationMillis / 1000));
     }, METER_INTERVAL);
     return () => clearInterval(timer);
-  }, [phase, levels]);
+  }, [phase, levels, ticks]);
 
   // Leaving the app ends the recording rather than holding the microphone.
   useEffect(() => {
@@ -204,49 +178,19 @@ export function DictationBar({ onClose }: { onClose: (words: string | null) => v
   };
 
   return (
-    <View style={styles.row}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Cancel dictation"
-        hitSlop={4}
-        onPress={cancel}
-        style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
-      >
-        <Icon name="close" size={20} color={colors.content} />
-      </Pressable>
-
-      <View style={styles.middle}>
-        {phase === "recording" ? (
-          <>
-            <Waveform levels={levels} />
-            <Text style={styles.time}>{formatElapsed(seconds * 1000)}</Text>
-          </>
-        ) : (
-          <Text style={styles.status} numberOfLines={1}>
-            {phase === "transcribing" ? "Transcribing…" : "Starting…"}
-          </Text>
-        )}
-      </View>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Finish dictation"
-        hitSlop={4}
-        disabled={phase !== "recording"}
-        onPress={() => void finish()}
-        style={({ pressed }) => [
-          styles.done,
-          phase !== "recording" && styles.doneWaiting,
-          pressed && styles.pressed,
-        ]}
-      >
-        {phase === "recording" ? (
-          <Icon name="check" size={18} color={colors.inverse} />
-        ) : (
-          <ActivityIndicator size="small" color={colors.muted} />
-        )}
-      </Pressable>
-    </View>
+    <DictationPanel
+      phase={phase === "done" ? "transcribing" : phase}
+      levels={levels}
+      ticks={ticks}
+      seconds={seconds}
+      limit={LIMIT_SECONDS}
+      quiet={quiet}
+      onCancel={cancel}
+      onFinish={() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void finish();
+      }}
+    />
   );
 }
 
@@ -255,92 +199,3 @@ async function endAudioSession() {
   await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
   await setIsAudioActiveAsync(false).catch(() => {});
 }
-
-/** As many bars as fit, the newest on the right; a quiet one is a faint dot. */
-function Waveform({ levels }: { levels: SharedValue<number[]> }) {
-  const styles = useStyles();
-  const [count, setCount] = useState(0);
-  const onLayout = (event: LayoutChangeEvent) =>
-    setCount(Math.min(HISTORY, Math.floor(event.nativeEvent.layout.width / BAR_PITCH)));
-  return (
-    <View style={styles.wave} onLayout={onLayout}>
-      {Array.from({ length: count }, (_, index) => (
-        <Bar key={index} levels={levels} index={HISTORY - count + index} />
-      ))}
-    </View>
-  );
-}
-
-function Bar({ levels, index }: { levels: SharedValue<number[]>; index: number }) {
-  const styles = useStyles();
-  const style = useAnimatedStyle(() => {
-    const level = levels.get()[index] ?? 0;
-    return {
-      opacity: withTiming(0.3 + level * 0.7, BAR_TIMING),
-      transform: [
-        { scaleY: withTiming((BAR_WIDTH + level * (WAVE_HEIGHT - BAR_WIDTH)) / WAVE_HEIGHT, BAR_TIMING) },
-      ],
-    };
-  });
-  return <Animated.View style={[styles.bar, style]} />;
-}
-
-const useStyles = themedStyles((colors) => ({
-  row: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  cancel: {
-    width: BUTTON,
-    height: BUTTON,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  middle: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    height: BUTTON,
-  },
-  wave: {
-    flex: 1,
-    height: WAVE_HEIGHT,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  bar: {
-    width: BAR_WIDTH,
-    height: WAVE_HEIGHT,
-    borderRadius: BAR_WIDTH / 2,
-    backgroundColor: colors.content,
-  },
-  time: {
-    color: colors.muted,
-    fontSize: 15,
-    fontVariant: ["tabular-nums"],
-  },
-  status: {
-    flex: 1,
-    textAlign: "center",
-    color: colors.muted,
-    fontSize: 15,
-  },
-  done: {
-    width: BUTTON,
-    height: BUTTON,
-    borderRadius: BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.inverseSurface,
-  },
-  doneWaiting: {
-    backgroundColor: colors.fill,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-}));

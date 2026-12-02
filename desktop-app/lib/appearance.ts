@@ -4,7 +4,7 @@ export type Appearance = Pick<DesktopPreferences, 'theme' | 'uiFontSize' | 'code
 const accents: AccentColor[] = ['ink', 'blue', 'violet', 'green', 'amber', 'rose'];
 const lightPalettes: LightPalette[] = ['sand', 'paper', 'mist'];
 const darkPalettes: DarkPalette[] = ['graphite', 'slate', 'black'];
-const backdrops: Backdrop[] = ['none', 'aurora', 'silk', 'nebula', 'dune'];
+const backdrops: Backdrop[] = ['none', 'weave', 'stitch', 'tide'];
 const strengths: BackdropStrength[] = ['subtle', 'balanced', 'vivid'];
 const pick = <T extends string>(list: readonly T[], value: unknown, fallback: T): T => list.includes(value as T) ? value as T : fallback;
 
@@ -24,10 +24,10 @@ export function appearanceTokens(uiFontSize: number): Record<string, string> {
 
 export function applyAppearance(preferences: Pick<DesktopPreferences, 'theme' | 'uiFontSize' | 'codeFontSize'> & Partial<Appearance>) {
   const root = document.documentElement;
-  const accent = pick(accents, preferences.accent, 'ink');
-  const lightPalette = pick(lightPalettes, preferences.lightPalette, 'sand');
+  const accent = pick(accents, preferences.accent, 'blue');
+  const lightPalette = pick(lightPalettes, preferences.lightPalette, 'paper');
   const darkPalette = pick(darkPalettes, preferences.darkPalette, 'graphite');
-  const backdrop = pick(backdrops, preferences.backdrop, 'none');
+  const backdrop = pick(backdrops, preferences.backdrop, 'weave');
   const backdropStrength = pick(strengths, preferences.backdropStrength, 'balanced');
   const dark = preferences.theme === 'dark' || (preferences.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   const nextTheme = dark ? 'dark' : 'light';
@@ -57,13 +57,13 @@ export function applyAppearance(preferences: Pick<DesktopPreferences, 'theme' | 
   }
 }
 export function savedAppearance(): Appearance {
-  const fallback: Appearance = { theme: 'system', uiFontSize: 14, codeFontSize: 13, accent: 'ink', lightPalette: 'sand', darkPalette: 'graphite', backdrop: 'none', backdropStrength: 'balanced' };
+  const fallback: Appearance = { theme: 'system', uiFontSize: 14, codeFontSize: 13, accent: 'blue', lightPalette: 'paper', darkPalette: 'graphite', backdrop: 'weave', backdropStrength: 'balanced' };
   try {
     const data = JSON.parse(localStorage.getItem('handwork-appearance') || '{}'); const theme = localStorage.getItem('bui-theme');
     return {
       theme: theme === 'dark' || theme === 'light' ? theme : 'system', uiFontSize: Number(data.uiFontSize) || 14, codeFontSize: Number(data.codeFontSize) || 13,
-      accent: pick(accents, data.accent, 'ink'), lightPalette: pick(lightPalettes, data.lightPalette, 'sand'), darkPalette: pick(darkPalettes, data.darkPalette, 'graphite'),
-      backdrop: pick(backdrops, data.backdrop, 'none'), backdropStrength: pick(strengths, data.backdropStrength, 'balanced'),
+      accent: pick(accents, data.accent, 'blue'), lightPalette: pick(lightPalettes, data.lightPalette, 'paper'), darkPalette: pick(darkPalettes, data.darkPalette, 'graphite'),
+      backdrop: pick(backdrops, data.backdrop, 'weave'), backdropStrength: pick(strengths, data.backdropStrength, 'balanced'),
     };
   } catch { return fallback; }
 }

@@ -12,8 +12,8 @@ import { StyleSheet, View } from "react-native";
 import { SEARCH_BAR } from "@/features/files/FileSearchBar";
 import type { Harness, SessionSummary } from "@/features/workspace/types";
 import { Icon } from "@/ui/Icon";
-import { LiquidView } from "@/ui/LiquidView";
-import { useColors } from "@/ui/theme";
+import { gloss, inkStyle } from "@/ui/Tray";
+import { themedStyles, useColors } from "@/ui/theme";
 
 export type SessionFilter = {
   /** Only the sessions working now. */
@@ -64,12 +64,13 @@ export function SessionFilterMenu({
   harnesses: Harness[];
 }) {
   const colors = useColors();
+  const styles = useStyles();
   const on = value.working || !!value.harness;
   return (
     <View>
-      <LiquidView borderRadius={SEARCH_BAR / 2} innerStyle={styles.round}>
-        <Icon name="filter" size={20} color={on ? colors.accent : colors.content} />
-      </LiquidView>
+      <View style={[styles.round, on && styles.on]}>
+        <Icon name="filter" size={20} color={on ? colors.onSea : colors.content} />
+      </View>
       {/* The native menu lies over the glass, its label an invisible box of
           the button's size, as in WorkspaceMenu. */}
       <Host style={StyleSheet.absoluteFill}>
@@ -117,9 +118,14 @@ export function SessionFilterMenu({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   round: {
+    ...inkStyle(colors),
     width: SEARCH_BAR,
     height: SEARCH_BAR,
+    borderRadius: SEARCH_BAR / 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-});
+  on: gloss(colors.sea),
+}));

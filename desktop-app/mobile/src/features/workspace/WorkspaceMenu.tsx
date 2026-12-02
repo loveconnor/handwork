@@ -40,7 +40,7 @@ import { Pressable, Text as RNText, View } from "react-native";
 
 import { formatCount, useDiffTheme } from "@/features/changes/diffTheme";
 import { Icon } from "@/ui/Icon";
-import { themedStyles, useColors } from "@/ui/theme";
+import { OnSurface, themedStyles, useColors } from "@/ui/theme";
 
 import type { ChangedFile, Worktree } from "./types";
 
@@ -120,6 +120,8 @@ export function WorkspaceMenu({
         />
         <Icon name="chevronDown" size={12} color={colors.muted} />
       </Pressable>
+      {/* Its own sheet, not the cloth the line is on. */}
+      <OnSurface value="page">
       <WorkspaceSheet
         isPresented={open}
         onDismiss={dismiss}
@@ -135,6 +137,7 @@ export function WorkspaceMenu({
           setPending(keyOf(next));
         }}
       />
+      </OnSurface>
     </>
   );
 }
@@ -440,7 +443,6 @@ function BranchLine({
 }) {
   const colors = useColors();
   const styles = useStyles();
-  const diff = useDiffTheme();
   const { additions, deletions } = totals(files);
   const count = [styles.count, compact && styles.compact];
   return (
@@ -456,8 +458,8 @@ function BranchLine({
       <RNText style={count} numberOfLines={1}>
         {`·  ${formatCount(files.length)} ${files.length === 1 ? "file" : "files"}`}
       </RNText>
-      <RNText style={[count, { color: diff.add.fg }]}>{`+${formatCount(additions)}`}</RNText>
-      <RNText style={[count, { color: diff.del.fg }]}>{`-${formatCount(deletions)}`}</RNText>
+      <RNText style={[count, { color: colors.additions }]}>{`+${formatCount(additions)}`}</RNText>
+      <RNText style={[count, { color: colors.deletions }]}>{`-${formatCount(deletions)}`}</RNText>
     </View>
   );
 }

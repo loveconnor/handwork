@@ -11,6 +11,7 @@ import { HandworkMermaid } from '@/components/site/HandworkMermaid';
 import { ThinkingState, ThinkingText } from 'honestui/ai/thinking-state';
 import { ToolChips, type ToolCall } from 'honestui/ai/tool-chips';
 import { StreamingText, StreamingCitation } from 'honestui/ai/streaming-text';
+import { HandworkFileLeaf, HandworkFileName } from '@/components/site/HandworkFileLeaf';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, RotateCcw, FileText, FileImage, FileCode, FolderOpen, ExternalLink } from 'honestui/icons';
 import { Button } from '@/components/ui/button';
 import type { Entry, EntryAttachment } from '@/lib/desktop-state';
@@ -107,9 +108,9 @@ function MessageAttachments({ files, onOpenFile }: { files: EntryAttachment[]; o
       const target: FileTarget = { name: file.name, mimeType: file.mimeType, data: file.data, target: file.uri };
       const openable = !!(file.data && file.mimeType.startsWith('image/')) || !!file.uri;
       if (file.data && file.mimeType.startsWith('image/')) return <li key={index}><button type="button" className="handwork-message-image" aria-label={`Open ${file.name}`} onClick={() => onOpenFile(target)}><img src={`data:${file.mimeType};base64,${file.data}`} alt="" /></button></li>;
-      const Icon = fileIcon(file.name, file.mimeType);
-      return <li key={index}><HoverTooltip content={openable ? `Open ${file.name}` : `${file.name} is not available on this computer`}><button type="button" className="handwork-file-chip" disabled={!openable}  onClick={() => onOpenFile(target)}>
-        <Icon aria-hidden /><span>{file.name}</span>{fileSize(file.size) && <span className="handwork-file-chip-meta">{fileSize(file.size)}</span>}
+      return <li key={index}><HoverTooltip content={openable ? `Open ${file.name}` : `${file.name} is not available on this computer`}><button type="button" className="handwork-file-sheet" disabled={!openable} onClick={() => onOpenFile(target)}>
+        <HandworkFileLeaf name={file.name} mimeType={file.mimeType} />
+        <span className="handwork-attachment-words"><HandworkFileName name={file.name} />{fileSize(file.size) && <span className="handwork-attachment-size">{fileSize(file.size)}</span>}</span>
       </button></HoverTooltip></li>;
     })}
   </ul>;
@@ -259,7 +260,7 @@ export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRe
       const generatedSource = entry.kind === 'assistant' ? bareGenuiSource(entry.text) : null;
       if (entry.kind === 'reasoning') return <ThinkingState key={entry.id} status={streaming ? 'running' : 'done'} label={streaming ? 'Thinking' : 'Thought'}><ThoughtText text={entry.text} streaming={streaming} /></ThinkingState>;
       const files: ReactNode = entry.kind === 'assistant' ? changedFiles(index) : null;
-      return <div key={entry.id} data-slot="message" data-from={entry.kind === 'user' ? 'user' : 'assistant'}>
+      return <div key={entry.id} data-slot="message" data-from={entry.kind === 'user' ? 'user' : 'assistant'} data-voice={entry.kind === 'user' && !submission ? entry.text.length <= 110 && !entry.text.includes('\n') ? 'headline' : 'quiet' : undefined}>
         {/* Files sit above the bubble, so the bubble only wraps the words. */}
         {entry.attachments?.length ? <MessageAttachments files={entry.attachments} onOpenFile={onOpenFile} /> : null}
         <ChatMessage role={entry.kind === 'user' ? 'user' : 'assistant'} author={entry.kind === 'user' ? 'You' : 'Handwork'} hideAuthor className={entry.kind === 'user' ? 'handwork-message handwork-editable-message' : 'handwork-message'}

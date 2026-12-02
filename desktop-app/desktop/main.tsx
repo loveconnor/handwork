@@ -9,12 +9,19 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import "katex/dist/katex.min.css";
 import "./desktop.css";
 import "./surface.css";
+import "./loom.css";
 
 class ErrorBoundary extends React.Component<React.PropsWithChildren, { error: string }> {
   state = { error: "" };
   static getDerivedStateFromError(error: Error) { return { error: error.message }; }
   render() {
-    if (this.state.error) return <main className="min-h-screen bg-canvas p-8 text-ink"><h1>Handwork could not render this view.</h1><pre className="mt-4 whitespace-pre-wrap">{this.state.error}</pre><p className="mt-4">Quit and reopen the app to recover your saved conversation. Completed tool actions are not undone.</p></main>;
+    if (this.state.error) return <main className="handwork-crash" role="alert">
+      <div className="handwork-crash-drag" aria-hidden />
+      <h1>This view came apart.</h1>
+      <p>Your conversations are saved, and nothing already done is undone. Reload to pick up again, or quit and reopen Handwork if it happens twice.</p>
+      <pre>{this.state.error}</pre>
+      <button type="button" autoFocus onClick={() => window.location.reload()}>Reload</button>
+    </main>;
     return this.props.children;
   }
 }

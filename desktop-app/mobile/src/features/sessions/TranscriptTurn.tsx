@@ -2,7 +2,6 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { createContext, memo, use, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
 
 import { PixelMascot } from "@/features/mascots/PixelMascot";
 import { useCollapsedToolCalls } from "@/features/settings/toolCalls";
@@ -51,12 +50,7 @@ const CONTENT_X = GUTTER + FOLD_MARK + 6;
 /** The desktop's `text-content/45` icons. */
 /** The desktop footer's `text-content/40` buttons. */
 /** The desktop's rail: content at 14% over the background, opaque so lines meet cleanly. */
-/** The desktop's `bg-content/10` over the background, opaque so the tail can overlap. */
 /** The desktop's `bg-content/[0.07]` pills: day stamps and a Mono's signature. */
-// The desktop's bubble tail (src/styles/index.css), drawn against an 18px corner.
-const TAIL =
-  "M9 15.6C9.05 16.3 9.05 17.4 9.05 18.6C9.05 20 8.3 21.4 7.4 22.6Q6.9 23.4 7.8 23.5C9.6 23.3 11.6 22.3 13.2 21.5C15 20.5 16.2 19.6 17.2 18.8C17.9 18.25 18.6 18 19.6 18L18 18A18 18 0 0 1 9 15.6Z";
-
 /**
  * One turn, laid out as AgentTranscript does: the prompt in a bubble on the
  * right, the work folded behind one status line, the answer as full-width
@@ -259,7 +253,6 @@ function UserMessage({
   tail: boolean;
 }) {
   const styles = useStyles();
-  const [singleLine, setSingleLine] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -275,14 +268,10 @@ function UserMessage({
     );
   }
 
-  const withTail = tail && !item.compact;
   return (
     <View style={[styles.userRow, item.compact && styles.userRowCompact]}>
       <View
-        style={[
-          styles.bubble,
-          singleLine ? styles.bubbleRound : styles.bubbleSquare,
-        ]}
+        style={styles.bubble}
       >
         {item.attachments ? (
           <Text style={styles.attachments}>
@@ -296,7 +285,6 @@ function UserMessage({
             numberOfLines={expanded ? undefined : 4}
             onTextLayout={(event) => {
               const lines = event.nativeEvent.lines.length;
-              setSingleLine(lines === 1 && !item.attachments);
               if (!expanded) setOverflows(lines >= 4 && isClamped(event.nativeEvent.lines, item.text));
             }}
           >
@@ -308,7 +296,6 @@ function UserMessage({
             <Text style={styles.showMore}>{expanded ? "Show less" : "Show more"}</Text>
           </Pressable>
         ) : null}
-        {withTail ? <BubbleTail radius={singleLine ? 18 : 14} /> : null}
         {item.reaction ? <Reaction emoji={item.reaction} /> : null}
       </View>
       {!item.compact && item.at != null ? (
@@ -321,25 +308,6 @@ function UserMessage({
 /** Whether a 4-line clamp cut the message short. */
 function isClamped(lines: { text: string }[], text: string) {
   return lines.map((line) => line.text).join("").length < text.replace(/\n/g, "").length;
-}
-
-function BubbleTail({ radius }: { radius: number }) {
-  const colors = useColors();
-  const styles = useStyles();
-  const size = (radius * 4) / 3;
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.tail,
-        { width: size, height: size, bottom: -radius / 3, transform: [{ scaleX: -1 }] },
-      ]}
-    >
-      <Svg width={size} height={size} viewBox="0 0 24 24">
-        <Path d={TAIL} fill={colors.bubble} />
-      </Svg>
-    </View>
-  );
 }
 
 /** A Mono's emoji answer, on the corner of the message it answers. */
@@ -566,16 +534,13 @@ const useStyles = themedStyles((colors) => ({
   },
   bubble: {
     maxWidth: "100%",
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     backgroundColor: colors.bubble,
+    borderRadius: 20,
+    // Where the slip was torn off.
+    borderBottomRightRadius: 6,
     borderCurve: "continuous",
-  },
-  bubbleRound: {
-    borderRadius: 21,
-  },
-  bubbleSquare: {
-    borderRadius: 14,
   },
   userText: {
     color: colors.content,
@@ -601,10 +566,6 @@ const useStyles = themedStyles((colors) => ({
   emoji: {
     fontSize: 56,
     lineHeight: 64,
-  },
-  tail: {
-    position: "absolute",
-    right: 0,
   },
   reaction: {
     position: "absolute",

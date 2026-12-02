@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { formatCount, useDiffTheme } from "@/features/changes/diffTheme";
+import { formatCount } from "@/features/changes/diffTheme";
 import { ChoiceMenu } from "@/ui/ChoiceMenu";
 import { Icon } from "@/ui/Icon";
 import { useColors } from "@/ui/theme";
@@ -77,7 +77,6 @@ export function WorkspaceLine({
   loading?: boolean;
 }) {
   const colors = useColors();
-  const diff = useDiffTheme();
   return (
     <View
       style={{
@@ -114,10 +113,10 @@ export function WorkspaceLine({
       </Text>
       {!loading ? (
         <>
-          <Text numberOfLines={1} style={{ color: diff.add.fg, flexShrink: 0 }}>
+          <Text numberOfLines={1} style={{ color: colors.additions, flexShrink: 0 }}>
             +{formatCount(files.reduce((n, f) => n + f.additions, 0))}
           </Text>
-          <Text numberOfLines={1} style={{ color: diff.del.fg, flexShrink: 0 }}>
+          <Text numberOfLines={1} style={{ color: colors.deletions, flexShrink: 0 }}>
             -{formatCount(files.reduce((n, f) => n + f.deletions, 0))}
           </Text>
         </>

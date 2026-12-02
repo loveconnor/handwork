@@ -7,14 +7,14 @@ import { ChangesView } from "@/features/changes/ChangesView";
 import { useProjectChanges } from "@/features/connection/useProjectChanges";
 import {
   CodeHeaderTitle,
-  HeaderBlur,
+  HeaderCloth,
   HeaderButton,
 } from "@/features/files/codeScreen";
 import { SheetLayout } from "@/features/sessions/SessionScreen";
 import type { Project } from "@/features/workspace/types";
+import { FRINGE_REACH } from "@/ui/Cloth";
 import { projectForRoute } from "@/features/workspace/routing";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
-import { useColors } from "@/ui/theme";
 
 // A session's working copy, staged and committed from a native modal over it,
 // as the desktop's Changes panel (see the root layout).
@@ -47,7 +47,6 @@ function ProjectChanges({
 }) {
   const changes = useProjectChanges(project.id, true, worktreePath);
   const headerHeight = useHeaderHeight();
-  const colors = useColors();
   return (
     // A modal is its own native view hierarchy, so its gestures need their own root.
     <GestureHandlerRootView style={styles.root}>
@@ -63,7 +62,7 @@ function ProjectChanges({
           ),
         }}
       />
-      <SheetLayout top={headerHeight}>
+      <SheetLayout top={headerHeight + FRINGE_REACH}>
         <ChangesView
           projectId={project.id}
           worktreePath={worktreePath}
@@ -75,7 +74,7 @@ function ProjectChanges({
           harness={harness}
         />
       </SheetLayout>
-      <HeaderBlur color={colors.background} />
+      <HeaderCloth />
     </GestureHandlerRootView>
   );
 }

@@ -50,7 +50,7 @@ const GAP = 4;
 /** How far from the end, past any blank space, before the scroll-to-end button shows. */
 const JUMP_DISTANCE = 160;
 /** How far above the list's top inset the anchored message rests, a touch under the header. */
-const ANCHOR_LIFT = 36;
+const ANCHOR_LIFT = 16;
 /** How far the transcript rises as it fades in on open, say when switching sessions. */
 const REVEAL_RISE = 10;
 /** A conversation that loads within this long shows no spinner at all. */

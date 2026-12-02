@@ -28,10 +28,10 @@ export function RepositoryHeader({ state, git, api, workspace, pickerOpen, onPic
       <FolderGit2 className="handwork-repo-icon" aria-hidden size={14} strokeWidth={1.5} />
       <HoverTooltip content={state.repository}><span className="handwork-repo-name">{state.name}</span></HoverTooltip>
       {state.scope && <HoverTooltip content={`Selected project folder: ${state.scope}`}><span className="handwork-repo-scope">/ {state.scope}</span></HoverTooltip>}
+      <BranchPicker api={api} workspace={workspace} state={state} git={git} open={pickerOpen} onOpenChange={onPickerOpen} />
       <HoverTooltip content="Open terminal in repository"><Button className="handwork-repo-terminal" size="icon-sm" variant="ghost" aria-label="Open terminal in repository" onClick={onTerminal}><SquareTerminal size={14} aria-hidden /></Button></HoverTooltip>
     </div>
     <div className="handwork-repo-context">
-      <BranchPicker api={api} workspace={workspace} state={state} git={git} open={pickerOpen} onOpenChange={onPickerOpen} />
       <SyncBar api={api} workspace={workspace} state={state} git={git} />
     </div>
     {state.scope && <p className="handwork-repo-note"><Info aria-hidden size={13} strokeWidth={1.75} /><span>Showing all of <strong>{state.name}</strong>. Your project is <strong>{state.scope}</strong>, but a commit includes every staged change in the repository.</span></p>}
@@ -104,7 +104,7 @@ function BranchPicker({ api, workspace, state, git, open, onOpenChange }: {
 
 /** Keep routine sync compact; show push and pull when there is work to do. */
 export function SyncBar({ state, git, api, workspace }: { state: Repository; git: GitRepository; api: DesktopAPI; workspace: string }) {
-  if (!state.remotes.length) return <div className="handwork-sync"><div className="handwork-sync-row"><span className="handwork-sync-text">No remote configured. Add one in a terminal to push this repository.</span></div></div>;
+  if (!state.remotes.length) return <div className="handwork-sync"><div className="handwork-sync-row"><span className="handwork-sync-text">No remote yet. Add one in a terminal to push.</span></div></div>;
   const busy = !!git.busy;
   const network = git.busy && NETWORK.includes(git.busy) ? git.busy : null;
   const destination = state.push ? `${state.push.remote}/${state.push.branch}` : '';

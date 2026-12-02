@@ -14,6 +14,14 @@ const layout = vi.hoisted(() => ({
   onTargetLayout: undefined as undefined | (() => void),
   onBelowLayout: undefined as undefined | ((event: { nativeEvent: { layout: { height: number } } }) => void),
 }));
+vi.mock("@/ui/Cloth", () => ({
+  ClothHeader: () => null,
+  ClothSheet: () => null,
+  ClothSwatch: () => null,
+  FRINGE_HEIGHT: 40,
+  FRINGE_REACH: 24,
+  HEM_HEIGHT: 150,
+}));
 vi.mock("expo-sqlite/kv-store", () => ({ default: { getItemSync: () => null } }));
 vi.mock("expo-blur", () => ({
   BlurTargetView: forwardRef<HTMLDivElement, { children?: ReactNode; onLayout?: () => void }>(({ children, onLayout }, ref) => {
@@ -28,7 +36,7 @@ vi.mock("react-native", () => {
     onLayout?: typeof layout.onBelowLayout;
     style?: unknown;
   }) => {
-    if (onLayout && Array.isArray(style) && style.some((entry) => entry?.minHeight === 22)) {
+    if (onLayout && Array.isArray(style) && style.some((entry) => entry?.minHeight === 26)) {
       layout.onBelowLayout = onLayout;
     }
     return <div>{children}</div>;
@@ -146,10 +154,10 @@ describe("persistent session frame", () => {
       expect(layout.onBelowLayout).toBeDefined();
       act(() => layout.onBelowLayout!({ nativeEvent: { layout: { height: 38 } } }));
       expect(container.textContent).toContain("Workspace and changes");
-      expect(container.querySelector("output")?.textContent).toBe("156:128");
+      expect(container.querySelector("output")?.textContent).toBe("160:144");
       // Larger font metrics must also move both content insets down.
       act(() => layout.onBelowLayout!({ nativeEvent: { layout: { height: 50 } } }));
-      expect(container.querySelector("output")?.textContent).toBe("168:140");
+      expect(container.querySelector("output")?.textContent).toBe("172:156");
     } finally {
       act(() => root.unmount());
       layout.OS = "ios";
@@ -182,15 +190,15 @@ describe("persistent session frame", () => {
     try {
       render("Settings", false);
       expect(container.textContent).toContain("Settings");
-      expect(container.querySelector("output")?.textContent).toBe("114:12");
+      expect(container.querySelector("output")?.textContent).toBe("118:12");
       render("Project", true);
       expect(container.textContent).toContain("Project");
       expect(container.textContent).toContain("Composer");
-      expect(container.querySelector("output")?.textContent).toBe("114:28");
+      expect(container.querySelector("output")?.textContent).toBe("118:28");
       render("Settings", false);
       expect(container.textContent).toContain("Settings");
       expect(container.textContent).not.toContain("Composer");
-      expect(container.querySelector("output")?.textContent).toBe("114:12");
+      expect(container.querySelector("output")?.textContent).toBe("118:12");
       expect(renders).toBeLessThan(20);
     } finally {
       act(() => root.unmount());

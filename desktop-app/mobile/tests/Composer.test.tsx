@@ -9,6 +9,33 @@ const runtime = vi.hoisted(() => ({
   photos: vi.fn(async () => []),
   files: vi.fn(async () => []),
 }));
+vi.mock("@/ui/Tray", () => ({
+  gloss: () => ({}),
+  inkStyle: () => ({}),
+  trayStyle: () => ({}),
+  Tray: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  SectionHeading: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  Note: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+  Key: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  LitRow: ({
+    children,
+    onPress,
+    label,
+    accessibilityLabel,
+  }: {
+    children?: ReactNode;
+    onPress?: () => void;
+    label?: string;
+    accessibilityLabel?: string;
+  }) => (
+    <button aria-label={accessibilityLabel ?? label} onClick={onPress}>
+      {children}
+    </button>
+  ),
+  Stitches: () => null,
+  Toggle: () => null,
+  KeySwitch: () => null,
+}));
 vi.mock("react-native", () => {
   const View = ({
     children,
@@ -162,7 +189,11 @@ vi.mock("@/features/connection/ConnectionNotice", () => ({
   useOffline: () => false,
   PulsingDot: () => null,
 }));
-vi.mock("@/features/files/FileTypeIcon", () => ({ FileTypeIcon: () => null }));
+vi.mock("@/features/sessions/FileLeaf", () => ({
+  FileLeaf: () => null,
+  formatSize: () => "",
+  splitName: (name: string) => ({ stem: name, extension: "" }),
+}));
 vi.mock("@/features/sessions/SessionScreen", () => ({
   COMPOSER_INPUT_ID: "composer",
 }));
@@ -172,6 +203,7 @@ vi.mock("@/features/sessions/ProviderLogo", () => ({
 vi.mock("@/features/sessions/DictationBar", () => ({
   DictationBar: () => null,
 }));
+vi.mock("@/features/sessions/DictationPanel", () => ({ DICTATION_EXTRA: 62 }));
 vi.mock("@/features/sessions/dictation", () => ({
   canDictate: () => false,
   insertDictation: vi.fn(),
@@ -185,7 +217,9 @@ vi.mock("@/features/sessions/attachments", () => ({
 }));
 vi.mock("@/ui/Icon", () => ({ Icon: () => null }));
 vi.mock("@/ui/LiquidView", () => ({ LiquidView: () => null }));
-vi.mock("@/ui/theme", () => ({
+vi.mock("@/ui/theme", async () => ({
+  OnSurface: (await import("react")).createContext("page"),
+  withAlpha: (color: string) => color,
   useColors: () => ({}),
   useScheme: () => "dark",
   themedStyles: (fn: (colors: object) => object) => () => fn({}),

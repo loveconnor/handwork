@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Check } from 'honestui/icons';
 import type { AccentColor, Backdrop, BackdropStrength, DarkPalette, DesktopPreferences, LightPalette } from '@/lib/desktop-api';
-import { ShaderView, shaderInput, type ShaderId } from '@/lib/shaders';
+import { ClothView, type Texture } from '@/lib/cloth';
 
 type Theme = DesktopPreferences['theme'];
 type Keys = 'theme' | 'accent' | 'lightPalette' | 'darkPalette' | 'backdrop' | 'backdropStrength';
@@ -20,54 +20,53 @@ const darkPalettes: { id: DarkPalette; label: string; note: string; swatch: Swat
   { id: 'slate', label: 'Slate', note: 'Cool', swatch: { chrome: '#0d1014', panel: '#14181e', line: '#232930', text: '#e9edf2', muted: '#363e49' } },
   { id: 'black', label: 'Black', note: 'True black', swatch: { chrome: '#000000', panel: '#0a0a0a', line: '#1c1c1c', text: '#eeeeee', muted: '#2f2f2f' } },
 ];
+/* The colours of the cloth itself; these mirror --sea in loom.css. */
 const accents: { id: AccentColor; label: string; light: string; dark: string }[] = [
-  { id: 'ink', label: 'Ink', light: '#21201c', dark: '#ededef' },
-  { id: 'blue', label: 'Blue', light: 'oklch(0.55 0.16 256)', dark: 'oklch(0.74 0.12 256)' },
-  { id: 'violet', label: 'Violet', light: 'oklch(0.53 0.17 292)', dark: 'oklch(0.74 0.12 292)' },
-  { id: 'green', label: 'Green', light: 'oklch(0.52 0.115 160)', dark: 'oklch(0.76 0.12 160)' },
-  { id: 'amber', label: 'Amber', light: 'oklch(0.58 0.14 55)', dark: 'oklch(0.79 0.12 70)' },
-  { id: 'rose', label: 'Rose', light: 'oklch(0.56 0.17 12)', dark: 'oklch(0.74 0.13 12)' },
+  { id: 'blue', label: 'Blue', light: '#2563ff', dark: '#2563ff' },
+  { id: 'violet', label: 'Violet', light: '#6d3bf5', dark: '#6d3bf5' },
+  { id: 'green', label: 'Green', light: '#0a7f55', dark: '#0a7f55' },
+  { id: 'amber', label: 'Amber', light: '#ff7a1a', dark: '#ff7a1a' },
+  { id: 'rose', label: 'Rose', light: '#e11d56', dark: '#e11d56' },
+  { id: 'ink', label: 'Ink', light: '#1b1b1d', dark: '#2b2b2e' },
 ];
 
 const backdrops: { id: Backdrop; label: string; note: string }[] = [
-  { id: 'none', label: 'None', note: 'Flat' },
-  { id: 'aurora', label: 'Aurora', note: 'Drifting light' },
-  { id: 'silk', label: 'Silk', note: 'Folded satin' },
-  { id: 'nebula', label: 'Nebula', note: 'Wandering color' },
-  { id: 'dune', label: 'Dune', note: 'Wind and sand' },
+  { id: 'weave', label: 'Weave', note: 'Threads' },
+  { id: 'stitch', label: 'Stitch', note: 'Cross-stitch' },
+  { id: 'tide', label: 'Tide', note: 'Dots' },
+  { id: 'none', label: 'Plain', note: 'No texture' },
 ];
-const strengths: { id: BackdropStrength; label: string }[] = [{ id: 'subtle', label: 'Subtle' }, { id: 'balanced', label: 'Balanced' }, { id: 'vivid', label: 'Vivid' }];
+const strengths: { id: BackdropStrength; label: string }[] = [{ id: 'subtle', label: 'Shallow' }, { id: 'balanced', label: 'Mid' }, { id: 'vivid', label: 'Deep' }];
 
-/** A live shader tile, drawn in the current theme and strength. */
-function ShaderSwatch({ id, strength }: { id: ShaderId; strength: BackdropStrength }) {
+/** A live piece of the cloth, in the colour the app is wearing. */
+function ClothSwatch({ id, sea, reach }: { id: Texture; sea: string; reach: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<ShaderView | null>(null);
-  const level = useRef(strength);
+  const view = useRef<ClothView | null>(null);
   const [failed, setFailed] = useState(false);
-  level.current = strength;
+  const pose = () => ({ edge: (canvas.current?.clientHeight ?? 100) * reach, fray: 16, fold: 7, busy: 0 });
   useEffect(() => {
     if (!canvas.current) return;
-    try { view.current = new ShaderView(canvas.current, id, shaderInput(id, level.current), { scale: Math.min(2, window.devicePixelRatio || 1), fps: 30, seed: 20 + id.length * 7 }); }
+    try { view.current = new ClothView(canvas.current, { texture: id, sea, deep: sea, pose: pose(), interactive: true, seed: 20 + id.length * 7, onLost: () => setFailed(true) }); }
     catch { setFailed(true); return; }
-    // Follow theme and palette changes made elsewhere on the page.
-    const observer = new MutationObserver(() => view.current?.update(shaderInput(id, level.current)));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-light-palette', 'data-dark-palette'] });
-    return () => { observer.disconnect(); view.current?.destroy(); view.current = null; };
+    return () => { view.current?.destroy(); view.current = null; };
+    // The colour and the reach follow below without a new context.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  useEffect(() => { view.current?.update(shaderInput(id, strength)); }, [id, strength]);
-  // Without a GPU the tile's painted fallback shows instead.
-  return failed ? null : <canvas ref={canvas} className="handwork-shader-canvas" aria-hidden />;
+  useEffect(() => { view.current?.recolor(id, sea, sea); }, [id, sea]);
+  useEffect(() => { view.current?.set(pose()); }, [reach]);
+  return failed ? <span className="handwork-texture-plain" style={{ background: sea, height: `${reach * 100}%` }} /> : <canvas ref={canvas} className="handwork-texture-canvas" aria-hidden />;
 }
+const swatchReach: Record<BackdropStrength, number> = { subtle: 0.46, balanced: 0.6, vivid: 0.78 };
 
-/** A tiny window: chrome, a sidebar of rows, and the card with a reply, a
- *  message and a send button in the accent. */
+/** A tiny window: paper, a sidebar with its current row, and the coloured panel
+ *  with a page and the ink composer. */
 function Preview({ swatch, accent }: { swatch: Swatch; accent: string }) {
   const style = { '--p-chrome': swatch.chrome, '--p-panel': swatch.panel, '--p-line': swatch.line, '--p-text': swatch.text, '--p-muted': swatch.muted, '--p-accent': accent } as CSSProperties;
   return <span className="handwork-appearance-preview" style={style} aria-hidden>
-    <span className="handwork-appearance-preview-side"><i /><i /><i /></span>
+    <span className="handwork-appearance-preview-side"><i /><i className="is-current" /><i /><i /></span>
     <span className="handwork-appearance-preview-card">
-      <i className="is-line" /><i className="is-line is-short" />
-      <i className="is-bubble" />
+      <span className="handwork-appearance-preview-sea" />
+      <i className="is-line is-title" /><i className="is-line" /><i className="is-line is-short" />
       <span className="handwork-appearance-preview-field"><b /></span>
     </span>
   </span>;
@@ -84,6 +83,15 @@ function radioKeys<T extends string>(event: KeyboardEvent, ids: readonly T[], cu
   window.requestAnimationFrame(() => group?.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus());
 }
 
+/** Every answer to a short question, on show at once. */
+export function Segments({ value, items, disabled, onChange, ...label }: { value: string; items: readonly { value: string; label: string }[]; disabled?: boolean; onChange: (value: string) => void; 'aria-label'?: string; 'aria-labelledby'?: string }) {
+  const current = items.some(item => item.value === value) ? value : items[0].value;
+  return <div className="handwork-segmented" role="radiogroup" {...label}>
+    {items.map(item => <button key={item.value} type="button" role="radio" data-value={item.value} aria-checked={value === item.value} tabIndex={current === item.value ? 0 : -1} disabled={disabled}
+      onClick={() => { if (value !== item.value) onChange(item.value); }} onKeyDown={event => radioKeys(event, items.map(entry => entry.value), current, onChange)}>{item.label}</button>)}
+  </div>;
+}
+
 function Group({ title, detail, children }: { title: string; detail?: ReactNode; children: ReactNode }) {
   return <div className="handwork-appearance-group">
     <div className="handwork-appearance-heading"><span className="handwork-setting-title">{title}</span>{detail && <p>{detail}</p>}</div>
@@ -92,13 +100,20 @@ function Group({ title, detail, children }: { title: string; detail?: ReactNode;
 }
 
 export function HandworkAppearance({ value, disabled, onChange }: { value?: Pick<DesktopPreferences, Keys>; disabled?: boolean; onChange: (patch: Patch) => void }) {
-  const backdrop: Backdrop = backdrops.some(item => item.id === value?.backdrop) ? value!.backdrop : 'none';
+  const backdrop: Backdrop = backdrops.some(item => item.id === value?.backdrop) ? value!.backdrop : 'weave';
   const strength: BackdropStrength = strengths.some(item => item.id === value?.backdropStrength) ? value!.backdropStrength : 'balanced';
   const theme: Theme = value?.theme || 'system';
-  const accent: AccentColor = value?.accent || 'ink';
-  const light = lightPalettes.find(item => item.id === value?.lightPalette) || lightPalettes[0];
+  const accent: AccentColor = value?.accent || 'blue';
+  const light = lightPalettes.find(item => item.id === value?.lightPalette) || lightPalettes[1];
   const dark = darkPalettes.find(item => item.id === value?.darkPalette) || darkPalettes[0];
   const tone = accents.find(item => item.id === accent) || accents[0];
+  const [darkNow, setDarkNow] = useState(() => document.documentElement.dataset.theme === 'dark');
+  useEffect(() => {
+    const read = () => setDarkNow(document.documentElement.dataset.theme === 'dark');
+    window.addEventListener('handwork:theme', read);
+    return () => window.removeEventListener('handwork:theme', read);
+  }, []);
+  const sea = darkNow ? tone.dark : tone.light;
   const themes: { id: Theme; label: string }[] = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 
   return <div className="handwork-appearance">
@@ -115,7 +130,7 @@ export function HandworkAppearance({ value, disabled, onChange }: { value?: Pick
       </div>
     </Group>
 
-    <Group title="Accent" detail={accent === 'ink' ? 'Ink keeps the interface colorless.' : 'Used for send, primary buttons, switches, links and focus.'}>
+    <Group title="Accent" detail="The cloth across the window, the current row, and everything you press.">
       <div className="handwork-appearance-accents" role="radiogroup" aria-label="Accent color">
         {accents.map(item => <button key={item.id} type="button" role="radio" data-value={item.id} aria-checked={accent === item.id} aria-label={item.label} title={item.label} tabIndex={accent === item.id ? 0 : -1} disabled={disabled}
           className="handwork-appearance-accent" style={{ '--swatch-light': item.light, '--swatch-dark': item.dark } as CSSProperties}
@@ -126,26 +141,22 @@ export function HandworkAppearance({ value, disabled, onChange }: { value?: Pick
       </div>
     </Group>
 
-    <Group title="Shader" detail="A slow, living light behind the window frame. Your conversations stay on solid cards.">
-      <div className="handwork-shaders" role="radiogroup" aria-label="Shader">
+    <Group title="Texture" detail="What the colour comes apart into along its edge. The threads run while a reply is being written.">
+      <div className="handwork-textures" role="radiogroup" aria-label="Texture">
         {backdrops.map(item => <button key={item.id} type="button" role="radio" data-value={item.id} aria-checked={backdrop === item.id} tabIndex={backdrop === item.id ? 0 : -1} disabled={disabled}
-          className="handwork-shader" onClick={() => onChange({ backdrop: item.id })} onKeyDown={event => radioKeys(event, backdrops.map(entry => entry.id), backdrop, id => onChange({ backdrop: id }))}>
-          <span className="handwork-shader-frame" data-shader={item.id}>
-            {item.id !== 'none' && <ShaderSwatch id={item.id} strength={strength} />}
-            <span className="handwork-shader-window" aria-hidden><span className="handwork-shader-side"><i /><i /><i /></span><span className="handwork-shader-card"><i /><i /></span></span>
+          className="handwork-texture" onClick={() => onChange({ backdrop: item.id })} onKeyDown={event => radioKeys(event, backdrops.map(entry => entry.id), backdrop, id => onChange({ backdrop: id }))}>
+          <span className="handwork-texture-frame">
+            {item.id === 'none' ? <span className="handwork-texture-plain" style={{ background: sea, height: `${swatchReach[strength] * 100}%` }} /> : <ClothSwatch id={item.id} sea={sea} reach={swatchReach[strength]} />}
           </span>
-          <span className="handwork-shader-text">
+          <span className="handwork-texture-text">
             <span className="handwork-appearance-label">{backdrop === item.id && <Check className="handwork-appearance-tick" aria-hidden width={13} height={13} />}{item.label}</span>
             <small>{item.note}</small>
           </span>
         </button>)}
       </div>
-      <div className="handwork-shader-strength" data-off={backdrop === 'none' || undefined}>
-        <span className="handwork-setting-title" id="handwork-shader-strength">Strength</span>
-        <div className="handwork-segmented" role="radiogroup" aria-labelledby="handwork-shader-strength">
-          {strengths.map(item => <button key={item.id} type="button" role="radio" data-value={item.id} aria-checked={strength === item.id} tabIndex={strength === item.id ? 0 : -1} disabled={disabled || backdrop === 'none'}
-            onClick={() => onChange({ backdropStrength: item.id })} onKeyDown={event => radioKeys(event, strengths.map(entry => entry.id), strength, id => onChange({ backdropStrength: id }))}>{item.label}</button>)}
-        </div>
+      <div className="handwork-texture-depth">
+        <span className="handwork-setting-title" id="handwork-texture-depth">Depth on a new chat</span>
+        <Segments aria-labelledby="handwork-texture-depth" value={strength} items={strengths.map(item => ({ value: item.id, label: item.label }))} disabled={disabled} onChange={value => onChange({ backdropStrength: value as BackdropStrength })} />
       </div>
     </Group>
 

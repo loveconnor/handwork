@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { useScenePager } from "@/ui/ScenePager";
 import { SegmentedSwitch } from "@/ui/SegmentedSwitch";
+import { OnSurface } from "@/ui/theme";
 
 import { PROJECT_VIEWS, projectSegments, type ProjectView } from "./projectHeader";
 
@@ -35,12 +36,15 @@ export type ProjectPagesState = ReturnType<typeof useProjectPages>;
 /** The header's switch between a project screen's pages. */
 export function ProjectSwitch({ pages }: { pages: ProjectPagesState }) {
   return (
-    <SegmentedSwitch<ProjectView>
-      value={pages.view}
-      onChange={pages.setView}
-      progress={pages.progress}
-      segments={projectSegments()}
-    />
+    // In the header, which is outside the screen's own tree.
+    <OnSurface value="sea">
+      <SegmentedSwitch<ProjectView>
+        value={pages.view}
+        onChange={pages.setView}
+        progress={pages.progress}
+        segments={projectSegments()}
+      />
+    </OnSurface>
   );
 }
 

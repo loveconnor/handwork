@@ -88,12 +88,13 @@ test('appearance preferences accept only the offered accents and palettes, app-w
   assert.equal(validSettingsPatch('project', { accent: 'blue' }), false);
 });
 
-test('backdrop shaders accept only the offered shaders and strengths, app-wide', () => {
-  assert.equal(validSettingsPatch('app', { backdrop: 'aurora', backdropStrength: 'vivid' }), true);
+test('backdrops accept only the offered textures and depths, app-wide', () => {
+  assert.equal(validSettingsPatch('app', { backdrop: 'weave', backdropStrength: 'vivid' }), true);
   assert.equal(validSettingsPatch('app', { backdrop: 'none' }), true);
   assert.equal(validSettingsPatch('app', { backdrop: 'plasma' }), false);
+  assert.equal(validSettingsPatch('app', { backdrop: 'dune' }), false);
   assert.equal(validSettingsPatch('app', { backdropStrength: 1 }), false);
-  assert.equal(validSettingsPatch('project', { backdrop: 'silk' }), false);
+  assert.equal(validSettingsPatch('project', { backdrop: 'stitch' }), false);
 });
 
 test('settings from a newer version never block the app and are kept for it', async () => {
@@ -105,8 +106,9 @@ test('settings from a newer version never block the app and are kept for it', as
     const settings = new DesktopSettings(file);
     const snapshot = settings.snapshot('/w');
     assert.equal(snapshot.app.theme, 'dark');
-    assert.equal(snapshot.app.backdrop, 'dune');
-    assert.equal(snapshot.app.accent, 'ink');
+    // A retired texture falls back to the one the app ships with.
+    assert.equal(snapshot.app.backdrop, 'weave');
+    assert.equal(snapshot.app.accent, 'blue');
     assert.equal('futureThing' in snapshot.app, false);
     assert.equal(snapshot.effective.suggestions, false);
     settings.update('app', { theme: 'light' });

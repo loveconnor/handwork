@@ -46,7 +46,10 @@ vi.mock("react-native-reanimated", () => ({
   useSharedValue: (value: number) => ({ get: () => value }),
   useAnimatedStyle: () => ({}),
 }));
-vi.mock("@/ui/theme", () => ({
+vi.mock("@/ui/theme", async () => ({
+  OnSurface: (await import("react")).createContext("page"),
+  useColors: () => ({ surface: "surface" }),
+  paletteOn: (colors: object) => colors,
   useScheme: () => "dark",
   withAlpha: (color: string, alpha: number) => `${color}:${alpha}`,
   themedStyles: (fn: (colors: { surface: string }) => object) => () =>

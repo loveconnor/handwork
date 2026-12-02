@@ -7,6 +7,7 @@ import { splitPath } from "@/features/changes/diffTheme";
 import { useConnection } from "@/features/connection/ConnectionProvider";
 import { Markdown } from "@/features/sessions/Markdown";
 import type { FileContents } from "@/features/workspace/types";
+import { FRINGE_REACH } from "@/ui/Cloth";
 import { themedStyles, useColors } from "@/ui/theme";
 
 import { CodeView, type CodeRow } from "./CodeView";
@@ -14,7 +15,7 @@ import { FileMissing } from "./FileMissing";
 import {
   CodeHeaderTitle,
   HeaderButton,
-  HeaderBlur,
+  HeaderCloth,
   HeaderButtons,
   useWrapPreference,
 } from "./codeScreen";
@@ -196,7 +197,7 @@ export function FileScreen({
           <ActivityIndicator color={colors.muted} />
         </View>
       )}
-      <HeaderBlur color={colors.sheet} />
+      <HeaderCloth />
     </GestureHandlerRootView>
   );
 }
@@ -211,6 +212,7 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: "center",
   },
   preview: {
+    paddingTop: FRINGE_REACH,
     paddingHorizontal: 20,
     paddingBottom: 40,
   },

@@ -8,18 +8,22 @@ import Animated, {
   FadeIn,
   FadeOut,
   interpolate,
+  LinearTransition,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  ZoomIn,
+  ZoomOut,
 } from "react-native-reanimated";
 
 import { PulsingDot, useOffline } from "@/features/connection/ConnectionNotice";
 import type { Harness } from "@/features/workspace/types";
-import { FileTypeIcon } from "@/features/files/FileTypeIcon";
+import { MONO } from "@/features/changes/diffTheme";
 import { Icon, type IconName } from "@/ui/Icon";
-import { LiquidView } from "@/ui/LiquidView";
-import { themedStyles, useColors, useScheme } from "@/ui/theme";
+import { gloss, inkStyle } from "@/ui/Tray";
+import { OnSurface, themedStyles, useColors, useScheme, withAlpha } from "@/ui/theme";
 
+import { FileLeaf, formatSize, splitName } from "./FileLeaf";
 import {
   isImage,
   MAX_ATTACHMENTS,
@@ -29,6 +33,7 @@ import {
   type Attachment,
 } from "./attachments";
 import { DictationBar } from "./DictationBar";
+import { DICTATION_EXTRA } from "./DictationPanel";
 import { canDictate, insertDictation } from "./dictation";
 import { ProviderLogo } from "./ProviderLogo";
 import { COMPOSER_INPUT_ID } from "./SessionScreen";
@@ -45,8 +50,8 @@ const RADIUS = COLLAPSED / 2;
 /** Expanded layout: context row on top, buttons and model along the bottom. */
 const TOP_ROW = 46;
 /** The attachments' strip, under the context row as on the desktop. */
-const THUMB = 48;
-const STRIP = THUMB + 10;
+const THUMB = 60;
+const STRIP = THUMB + 14;
 const BOTTOM_ROW = BUTTON + EDGE * 2;
 const INPUT_MIN = 64;
 const INPUT_MAX = 160;
@@ -55,31 +60,10 @@ const MARGIN_COLLAPSED = 20;
 const MARGIN_EXPANDED = 12;
 const MORPH = { duration: 280, easing: Easing.out(Easing.cubic) };
 const DICTATION_FADE = { duration: 180, easing: Easing.out(Easing.cubic) };
+/** The room over the voice as it is woven. */
+const DICTATION_HEAD = 10;
 
-/**
- * The prompt field. At rest it's a single glass pill: add, the field and the
- * mic. Focused (or holding a draft) it grows into a card with the project and
- * branch on top and the model along the bottom.
- * One progress value drives the morph, and the TextInput stays the same
- * element throughout so focus and the keyboard are never interrupted. A React
- * Native TextInput, so keyboard-controller can track it (it matches `nativeID`).
- * While the desktop can't be reached, or the session's latest error stands,
- * the field gives way to a line saying so and nothing can be sent; a draft
- * waits under it.
- */
-export function Composer({
-  context,
-  branch,
-  model,
-  effort,
-  harness,
-  onSend,
-  busy = false,
-  onStop,
-  onModelPress,
-  workspace,
-  notice,
-}: {
+type ComposerProps = {
   /** Where this runs: the project, or the mono. */
   context: string;
   branch: string;
@@ -96,10 +80,44 @@ export function Composer({
   workspace?: ReactNode;
   /** The session's latest error, in place of the field until tapped away. */
   notice?: { text: string; dismiss: () => void } | null;
-}) {
-  const scheme = useScheme();
+};
+
+/**
+ * The prompt field. At rest it's a single pill of ink: add, the field and the
+ * mic. Focused (or holding a draft) it grows into a card with the project and
+ * branch on top and the model along the bottom.
+ * One progress value drives the morph, and the TextInput stays the same
+ * element throughout so focus and the keyboard are never interrupted. A React
+ * Native TextInput, so keyboard-controller can track it (it matches `nativeID`).
+ * While the desktop can't be reached, or the session's latest error stands,
+ * the field gives way to a line saying so and nothing can be sent; a draft
+ * waits under it.
+ */
+/** Everything on the composer is on ink. */
+export function Composer(props: ComposerProps) {
+  return (
+    <OnSurface value="ink">
+      <InkComposer {...props} />
+    </OnSurface>
+  );
+}
+
+function InkComposer({
+  context,
+  branch,
+  model,
+  effort,
+  harness,
+  onSend,
+  busy = false,
+  onStop,
+  onModelPress,
+  workspace,
+  notice,
+}: ComposerProps) {
   const colors = useColors();
   const styles = useStyles();
+  const scheme = useScheme();
   const offline = useOffline();
   const blocked = offline ? "offline" : notice ? "error" : null;
   const input = useRef<TextInput>(null);
@@ -133,25 +151,38 @@ export function Composer({
     if (blocked) input.current?.blur();
   }, [blocked]);
 
+  // Dictation opens over the bottom row, in place of its buttons and the pill's field.
+  const dictation = useSharedValue(0);
   const strip = attachments.length > 0 ? STRIP : 0;
   const expandedHeight = TOP_ROW + strip + inputHeight + BOTTOM_ROW;
 
   const containerStyle = useAnimatedStyle(() => ({
-    height: interpolate(progress.get(), [0, 1], [COLLAPSED, expandedHeight]),
-    marginHorizontal: interpolate(progress.get(), [0, 1], [MARGIN_COLLAPSED, MARGIN_EXPANDED]),
+    height:
+      interpolate(progress.get(), [0, 1], [COLLAPSED, expandedHeight]) +
+      dictation.get() * (DICTATION_EXTRA + DICTATION_HEAD),
+    // As wide as the card while it listens.
+    marginHorizontal: interpolate(
+      Math.max(progress.get(), dictation.get()),
+      [0, 1],
+      [MARGIN_COLLAPSED, MARGIN_EXPANDED],
+    ),
   }));
   // The field slides from between the pill's buttons to its own band in the card.
   const inputStyle = useAnimatedStyle(() => {
     const p = progress.get();
     return {
+      // The pill's goes while it listens; a draft in the card stays. In this
+      // one style: a second on the same view can be left part way.
+      opacity: 1 - dictation.get() * (1 - p),
       left: interpolate(p, [0, 1], [EDGE + BUTTON + 8, 18]),
       right: interpolate(p, [0, 1], [EDGE + BUTTON + 8, 18]),
       top: interpolate(p, [0, 1], [EDGE - 1, TOP_ROW + strip]),
-      bottom: interpolate(p, [0, 1], [EDGE, BOTTOM_ROW]),
+      // Keeps its place above the dictation as that opens under it.
+      bottom:
+        interpolate(p, [0, 1], [EDGE, BOTTOM_ROW]) +
+        dictation.get() * (DICTATION_EXTRA + DICTATION_HEAD),
     };
   });
-  // Dictation takes over the bottom row: its buttons, and the pill's field.
-  const dictation = useSharedValue(0);
   // Android still hit-tests transparent views. These absolute rows overlap the
   // collapsed input, so only their children may receive touches once the card
   // has finished opening. Keep this on the UI thread with the morph (no focus
@@ -166,16 +197,13 @@ export function Composer({
     } : {}),
   }));
   useEffect(() => {
-    dictation.set(withTiming(dictating ? 1 : 0, DICTATION_FADE));
+    dictation.set(withTiming(dictating ? 1 : 0, MORPH));
   }, [dictating, dictation]);
   const undictated = useAnimatedStyle(() => ({
     opacity: 1 - dictation.get(),
     ...(Platform.OS === "android" ? {
       pointerEvents: dictation.get() === 0 && !blocked ? "auto" as const : "none" as const,
     } : {}),
-  }));
-  const fieldShown = useAnimatedStyle(() => ({
-    opacity: 1 - dictation.get() * (1 - progress.get()),
   }));
 
   const dictate = () => {
@@ -241,9 +269,7 @@ export function Composer({
 
   return (
     <Animated.View style={containerStyle}>
-      <LiquidView fill row={false} borderRadius={RADIUS} style={StyleSheet.absoluteFill}>
-        <View />
-      </LiquidView>
+      <View style={styles.card} />
 
       <Animated.View style={[styles.contextRow, expandedOnly]}>
         <View style={styles.picker}>
@@ -276,7 +302,7 @@ export function Composer({
         </Animated.View>
       ) : null}
 
-      <Animated.View style={[styles.inputSlot, inputStyle, fieldShown]}>
+      <Animated.View style={[styles.inputSlot, inputStyle]}>
         <TextInput
           ref={input}
           nativeID={COMPOSER_INPUT_ID}
@@ -457,28 +483,41 @@ function AttachmentChip({
   const styles = useStyles();
   const colors = useColors();
   const image = isImage(attachment);
+  const { stem, extension } = splitName(attachment.name);
   return (
-    <View style={image ? styles.thumb : styles.fileChip}>
+    <Animated.View
+      entering={ZoomIn.springify().damping(16).stiffness(220)}
+      exiting={ZoomOut.duration(140)}
+      layout={LinearTransition.springify().damping(20).stiffness(220)}
+      style={image ? styles.thumb : styles.fileChip}
+    >
       {image ? (
         <Image source={{ uri: attachment.uri }} style={styles.thumbImage} resizeMode="cover" />
       ) : (
         <>
-          <FileTypeIcon name={attachment.name} isDir={false} size={20} />
-          <Text style={styles.fileName} numberOfLines={1}>
-            {attachment.name}
-          </Text>
+          <FileLeaf name={attachment.name} />
+          <View style={styles.fileWords}>
+            {/* The middle of the name goes before its ending. */}
+            <View style={styles.fileNameRow}>
+              <Text style={styles.fileName} numberOfLines={1}>
+                {stem}
+              </Text>
+              {extension ? <Text style={styles.fileEnding}>.{extension}</Text> : null}
+            </View>
+            <Text style={styles.fileSize}>{formatSize(attachment.size)}</Text>
+          </View>
         </>
       )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Remove ${attachment.name}`}
-        hitSlop={8}
+        hitSlop={10}
         onPress={onRemove}
         style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
       >
-        <Icon name="close" size={10} color={colors.content} />
+        <Icon name="close" size={10} color={colors.ink} />
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -511,7 +550,7 @@ function RoundButton({
     >
       {children ??
         (icon ? (
-          <Icon name={icon} size={18} color={primary ? colors.inverse : colors.content} />
+          <Icon name={icon} size={18} color={primary ? colors.onSea : colors.content} />
         ) : null)}
     </Pressable>
   );
@@ -522,7 +561,12 @@ const useStyles = themedStyles((colors) => ({
     width: 12,
     height: 12,
     borderRadius: 3,
-    backgroundColor: colors.inverse,
+    backgroundColor: colors.onSea,
+  },
+  card: {
+    ...StyleSheet.absoluteFill,
+    ...inkStyle(colors),
+    borderRadius: RADIUS,
   },
   contextRow: {
     position: "absolute",
@@ -571,36 +615,63 @@ const useStyles = themedStyles((colors) => ({
   thumbImage: {
     width: THUMB,
     height: THUMB,
-    borderRadius: 10,
-    backgroundColor: colors.fill,
+    borderRadius: 15,
+    borderCurve: "continuous",
+    backgroundColor: colors.inkFill,
   },
   fileChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 12,
     height: THUMB,
-    maxWidth: 180,
-    paddingLeft: 10,
-    paddingRight: 14,
-    borderRadius: 10,
-    backgroundColor: colors.fill,
+    maxWidth: 224,
+    paddingLeft: 14,
+    paddingRight: 18,
+    borderRadius: 15,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.inkEdge,
+    backgroundColor: withAlpha(colors.onInk, 0.07),
+  },
+  fileWords: {
+    flexShrink: 1,
+    gap: 1,
+  },
+  fileNameRow: {
+    flexDirection: "row",
   },
   fileName: {
     flexShrink: 1,
-    color: colors.content,
-    fontSize: 13,
+    color: colors.onInk,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "500",
   },
-  // Over the chip's top-right corner, as the desktop's.
+  fileEnding: {
+    color: colors.onInk,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "500",
+  },
+  fileSize: {
+    color: colors.onInkMuted,
+    fontFamily: MONO,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  // Over the card's top-right corner, as the desktop's.
   remove: {
     position: "absolute",
-    top: -5,
-    right: -5,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: -6,
+    right: -6,
+    width: 21,
+    height: 21,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surfaceRaised,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.onInk,
   },
   input: {
     flex: 1,
@@ -621,13 +692,13 @@ const useStyles = themedStyles((colors) => ({
   trailing: {
     right: EDGE,
   },
-  // Over the bottom row, edge to edge between the pill's ends.
+  // Over the bottom row and up from it, edge to edge between the card's ends.
   dictation: {
     position: "absolute",
     left: EDGE,
     right: EDGE,
     bottom: EDGE,
-    height: BUTTON,
+    height: BUTTON + DICTATION_EXTRA,
   },
   modelChip: {
     position: "absolute",
@@ -665,8 +736,9 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: colors.fill,
   },
+  // The sea, glossed: lit along its top edge.
   roundPrimary: {
-    backgroundColor: colors.inverseSurface,
+    ...gloss(colors.sea),
   },
   pressed: {
     opacity: 0.6,

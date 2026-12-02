@@ -1,5 +1,6 @@
 "use client";
 import { MobileSettings } from './MobileSettings';
+import { HandworkDialogCloth } from './HandworkDialogCloth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -8,9 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { HandworkCloth } from './HandworkCloth';
 import { Monitor, Palette, Plug, Shield, UserRound, Bell, Database, Info, Smartphone, ArrowLeft } from 'honestui/icons';
 import { ProviderLogo } from './ProviderLogo';
-import { HandworkAppearance } from './HandworkAppearance';
+import { HandworkAppearance, Segments } from './HandworkAppearance';
 import { applyAppearance } from '@/lib/appearance';
 import { HandworkBackup } from './HandworkBackup';
 import { HandworkSubscriptionUsage } from './HandworkSubscriptionUsage';
@@ -19,6 +21,8 @@ import { modelDisplayName } from '@/lib/model-presentation';
 import { shortcutLabel } from '@/lib/saved-prompts';
 import type { DesktopAPI, DesktopPreferences, InstructionsFile, RestoreResult, SettingsInfo, SettingsScope, SettingsSnapshot } from '@/lib/desktop-api';
 
+/** The page's title sits on the cloth, which frays above the first row. */
+const SETTINGS_CLOTH = { edge: 172, fray: 26, fold: 12 };
 const sections = [{ id: 'general', label: 'General', icon: Monitor }, { id: 'appearance', label: 'Appearance', icon: Palette }, { id: 'models', label: 'Models & providers', icon: Plug }, { id: 'agent', label: 'Agent & projects', icon: Shield }, { id: 'personalization', label: 'Personalization', icon: UserRound }, { id: 'notifications', label: 'Notifications', icon: Bell }, { id: 'data', label: 'Data & privacy', icon: Database }, { id: 'mobile', label: 'Mobile', icon: Smartphone }, { id: 'about', label: 'About', icon: Info }] as const;
 type Section = typeof sections[number]['id'];
 export type SettingsModalProps = {
@@ -39,6 +43,10 @@ function Choice({ label, value, items, disabled, onChange }: { label: string; va
     <SelectTrigger size="sm" aria-label={label}><SelectValue>{items.find(item => item.value === value)?.label || value || 'Use default'}</SelectValue></SelectTrigger>
     <SelectContent>{items.map(item => <SelectItem key={item.value || '__default'} value={item.value || '__default'}>{item.label}</SelectItem>)}</SelectContent>
   </Select>;
+}
+/** A fixed handful of short answers is shown whole; anything longer, or supplied by the engine, stays a select. */
+function Pick(props: Parameters<typeof Choice>[0]) {
+  return <Segments aria-label={props.label} value={props.value} items={props.items} disabled={props.disabled} onChange={props.onChange} />;
 }
 function Row({ title, detail, path, children }: { title: string; detail?: ReactNode; path?: string; children: ReactNode }) {
   return <div className="handwork-setting-row"><div><span className="handwork-setting-title">{title}</span>{detail && <p>{detail}</p>}{path && <p className="handwork-settings-path" title={path}>{path}</p>}</div><div className="handwork-setting-control">{children}</div></div>;
@@ -142,6 +150,7 @@ export default function SettingsModal(props: SettingsModalProps) {
     <section className="handwork-settings-page" aria-label="Settings" data-inline-nav={!navHost || undefined}>
       {!navHost && nav}
       <div className="handwork-settings-panel">
+        <HandworkCloth header={SETTINGS_CLOTH} headerHeight={250} />
         <div className="handwork-settings-column">
           <h1 ref={heading} tabIndex={-1}>{sections.find(item => item.id === section)?.label}</h1>
           <div className="handwork-settings-status" aria-live="polite">{failure ? <span role="alert">{failure}</span> : pending ? pendingLabel || 'Saving…' : message}</div>
@@ -154,8 +163,8 @@ export default function SettingsModal(props: SettingsModalProps) {
           </>}
           {section === 'general' && <>
             {toggle('languageServers', 'Language servers', 'Definitions, hover info, and type errors in the editor. Languages other than TypeScript use servers on this computer, which may run build scripts.')}
-            <Row title="Send messages with" detail="Shift + Enter always adds a new line."><Choice label="Send messages with" value={preferences?.app.sendKey || 'enter'} items={[{ value: 'enter', label: 'Enter' }, { value: 'modifier-enter', label: '⌘ / Ctrl + Enter' }]} disabled={disabled} onChange={value => save({ sendKey: value as DesktopPreferences['sendKey'] })} /></Row>
-            <Row title="Sidebar layout" detail={preferences?.app.sidebarLayout === 'status' ? 'Tabs filter chats by what they need, grouped by project.' : 'Every chat under its project.'}><Choice label="Sidebar layout" value={preferences?.app.sidebarLayout || 'projects'} items={[{ value: 'projects', label: 'By project' }, { value: 'status', label: 'By status' }]} disabled={disabled} onChange={value => save({ sidebarLayout: value as DesktopPreferences['sidebarLayout'] })} /></Row>
+            <Row title="Send messages with" detail="Shift + Enter always adds a new line."><Pick label="Send messages with" value={preferences?.app.sendKey || 'enter'} items={[{ value: 'enter', label: 'Enter' }, { value: 'modifier-enter', label: mac ? '⌘ Enter' : 'Ctrl + Enter' }]} disabled={disabled} onChange={value => save({ sendKey: value as DesktopPreferences['sendKey'] })} /></Row>
+            <Row title="Sidebar layout" detail={preferences?.app.sidebarLayout === 'status' ? 'Tabs filter chats by what they need, grouped by project.' : 'Every chat under its project.'}><Pick label="Sidebar layout" value={preferences?.app.sidebarLayout || 'projects'} items={[{ value: 'projects', label: 'Project' }, { value: 'status', label: 'Status' }]} disabled={disabled} onChange={value => save({ sidebarLayout: value as DesktopPreferences['sidebarLayout'] })} /></Row>
             {toggle('restoreChats', 'Restore open chats', 'Reopen your tabs when Handwork starts.')}
             <Row title="Quick entry shortcut" detail="Open a small composer from any app. What you send starts a new chat."><Choice label="Quick entry shortcut" value={preferences?.app.quickEntryShortcut || 'off'} items={quickEntryShortcuts} disabled={disabled} onChange={value => save({ quickEntryShortcut: value as DesktopPreferences['quickEntryShortcut'] })} /></Row>
             {toggle('keepRunning', 'Keep running when the window is closed', mac ? 'Replies and quick entry keep working. Quit with ⌘Q.' : 'Replies and quick entry keep working. Quit from the notification area.')}
@@ -164,7 +173,7 @@ export default function SettingsModal(props: SettingsModalProps) {
           </>}
           {section === 'models' && <>
             {scopeControl}
-            <Row title="Default provider" detail="Used for new chats. Existing chats keep their selections."><Choice label="Default provider" value={effective?.defaultProvider || ''} items={[{ value: '', label: 'Automatic' }, ...providers.filter(provider => provider.connected).map(provider => ({ value: provider.id, label: provider.name }))]} disabled={disabled || busy || !providersReady} onChange={value => save({ defaultProvider: value, defaultModel: '' }, scope)} /></Row>
+            <Row title="Default provider" detail="Used for new chats. Existing chats keep their selections."><Choice label="Default provider" value={effective?.defaultProvider || ''} items={[{ value: '', label: 'Automatic' }, ...providers.filter(provider => provider.connected || provider.id === effective?.defaultProvider).map(provider => ({ value: provider.id, label: provider.name }))]} disabled={disabled || busy || !providersReady} onChange={value => save({ defaultProvider: value, defaultModel: '' }, scope)} /></Row>
             <Row title="Default model"><Choice label="Default model" value={effective?.defaultModel || ''} items={[{ value: '', label: 'Provider default' }, ...(catalogue?.provider === defaultProvider ? catalogue.options : [])]} disabled={disabled || busy || !catalogue} onChange={value => save({ defaultModel: value }, scope)} /></Row>
             {!catalogue && !catalogueError && providersReady && <p role="status" className="handwork-settings-note">Loading models…</p>}
             {catalogueError && <p role="alert">{catalogueError}</p>}
@@ -177,19 +186,19 @@ export default function SettingsModal(props: SettingsModalProps) {
                   {busyProvider === provider.id ? <span role="status">Updating…</span> : provider.signIn === 'none' ? <Button size="sm" variant="outline" disabled={busy || !provider.connected || provider.id === currentProvider} onClick={() => onUse?.(provider.id)}>{provider.id === currentProvider ? 'In use' : 'Use'}</Button> : provider.connected ? <Button variant="outline" size="sm" disabled={busy || pending} onClick={() => void onDisconnect(provider.id)}>Disconnect</Button> : provider.signIn === 'browser' ? <Button size="sm" variant="outline" disabled={busy || pending} onClick={() => void onSignIn(provider.id)}>Sign in</Button> : <Button size="sm" variant="outline" disabled={busy || pending} onClick={() => { setEditing(editing === provider.id ? '' : provider.id); setKey(''); }}>{editing === provider.id ? 'Cancel' : 'Connect'}</Button>}
                 </div></div>
                 {['codex', 'claude'].includes(provider.id) && provider.connected && <HandworkSubscriptionUsage provider={provider.id === 'claude' ? 'claude' : 'codex'} api={api} active={open && !busyProvider} />}
-                {editing === provider.id && <form className="handwork-key-form" onSubmit={event => { event.preventDefault(); if (key.trim() && !busyProvider) void onConnect(provider.id, key.trim()); }}><label htmlFor={`key-${provider.id}`}>{provider.name} API key</label><Input id={`key-${provider.id}`} type="password" autoComplete="off" value={key} onChange={event => setKey(event.target.value)} disabled={!!busyProvider} /><Button type="submit" size="sm" disabled={!key.trim() || !!busyProvider}>Save</Button></form>}
+                {editing === provider.id && <form className="handwork-key-form" onSubmit={event => { event.preventDefault(); if (key.trim() && !busyProvider) void onConnect(provider.id, key.trim()); }}><label htmlFor={`key-${provider.id}`}>{provider.name.replace(/ API$/, '')} API key</label><Input id={`key-${provider.id}`} type="password" autoComplete="off" value={key} onChange={event => setKey(event.target.value)} disabled={!!busyProvider} /><Button type="submit" size="sm" disabled={!key.trim() || !!busyProvider}>Save</Button></form>}
               </li>)}
             </ul>}
           </>}
           {section === 'agent' && <>
             {scopeControl}
-            <Row title="Default session mode" detail="Ask checks with you first. Code acts within tool permissions."><Choice label="Default session mode" value={effective?.defaultMode || 'code'} items={modes} disabled={disabled || busy} onChange={value => save({ defaultMode: value as 'ask' | 'code' }, scope)} /></Row>
+            <Row title="Default session mode" detail="Ask checks with you first. Code acts within tool permissions."><Pick label="Default session mode" value={effective?.defaultMode || 'code'} items={modes} disabled={disabled || busy} onChange={value => save({ defaultMode: value as 'ask' | 'code' }, scope)} /></Row>
             <h3>Tool permissions</h3><p className="handwork-settings-note">Applies everywhere unless a more specific rule exists. Reconnect to apply changes.</p>
             {(['read', 'edit', 'bash', 'web_fetch', 'web_search'] as const).map(category => {
               const rules = (scope === 'project' ? info?.enginePreferences.project : info?.enginePreferences.global)?.[category];
               const action = typeof rules === 'string' ? rules : rules && typeof rules === 'object' && '*' in rules ? String((rules as Record<string, unknown>)['*']) : 'inherit';
               const label = { read: 'Read files', edit: 'Edit files', bash: 'Run commands', web_fetch: 'Fetch web pages', web_search: 'Search the web' }[category];
-              return <Row key={category} title={label}><Choice label={label} value={action} items={[{ value: 'inherit', label: 'Default' }, { value: 'ask', label: 'Ask' }, { value: 'allow', label: 'Allow' }, { value: 'deny', label: 'Block' }]} disabled={disabled || busy || !workspace || !info} onChange={value => void run(async () => { setInfo(await api!.setToolPermission(scope, category, value)); setReconnect(true); }, 'Permission saved. Reconnect to apply.')} /></Row>;
+              return <Row key={category} title={label}><Pick label={label} value={action} items={[{ value: 'inherit', label: 'Default' }, { value: 'ask', label: 'Ask' }, { value: 'allow', label: 'Allow' }, { value: 'deny', label: 'Block' }]} disabled={disabled || busy || !workspace || !info} onChange={value => void run(async () => { setInfo(await api!.setToolPermission(scope, category, value)); setReconnect(true); }, 'Permission saved. Reconnect to apply.')} /></Row>;
             })}
             <h3>Additional project folders</h3><p className="handwork-settings-note">Let this project use other folders. Tool permissions still apply.</p>
             {info?.enginePreferences.directories.map(folder => <Row key={folder} title={folder}><Button variant="outline" size="sm" disabled={disabled || busy} onClick={() => setConfirmation({ folder })}>Remove</Button></Row>)}
@@ -216,7 +225,7 @@ export default function SettingsModal(props: SettingsModalProps) {
           </>}
           {section === 'data' && <>
             <h3>Chat history</h3><p className="handwork-settings-note">Stored on this computer. Exports include messages and file names, not tool output or attachments.</p>
-            <Row title="Export format" detail={exportFormat === 'markdown' ? 'Readable in any editor, and easy to share.' : 'Structured data for scripts and other tools.'}><Choice label="Export format" value={exportFormat} items={[{ value: 'markdown', label: 'Markdown' }, { value: 'json', label: 'JSON' }]} disabled={disabled} onChange={value => setExportFormat(value as 'markdown' | 'json')} /></Row>
+            <Row title="Export format" detail={exportFormat === 'markdown' ? 'Readable in any editor, and easy to share.' : 'Structured data for scripts and other tools.'}><Pick label="Export format" value={exportFormat} items={[{ value: 'markdown', label: 'Markdown' }, { value: 'json', label: 'JSON' }]} disabled={disabled} onChange={value => setExportFormat(value as 'markdown' | 'json')} /></Row>
             <Row title="Export chats">{(['current', 'all'] as const).map(value => <Button key={value} variant="outline" size="sm" disabled={disabled || (value === 'current' && !hasMessages)} onClick={() => void run(async () => { const result = await api!.exportChats(value, exportFormat); if (!result.cancelled) setMessage(`Exported ${result.count} chat${result.count === 1 ? '' : 's'} to ${result.path?.split(/[\\/]/).pop() ?? 'a file'}`); })}>{value === 'current' ? 'This chat' : 'All chats'}</Button>)}</Row>
             <Row title="History location" path={info?.historyPath}><Button size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => api!.openSettingsTarget('history'))}>Open folder</Button></Row>
             <HandworkBackup api={api} disabled={disabled} busy={busy} run={(task, label) => { if (actionLock.current) return Promise.resolve(undefined); setPendingLabel(label); return run(task); }} onMessage={setMessage} onRestored={result => { props.onRestored?.(result); if (api) void api.settingsInfo().then(setInfo).catch(() => {}); }} />
@@ -237,6 +246,6 @@ export default function SettingsModal(props: SettingsModalProps) {
       </div>
     </section>
   </>}
-  <Dialog open={!!confirmation} onOpenChange={value => { if (!value && !pending) setConfirmation(undefined); }}><DialogContent className="handwork-chat-dialog" showCloseButton={!pending}><DialogHeader><DialogTitle>{confirmation === 'discard' ? 'Discard unsaved instructions?' : confirmation === 'reset' ? 'Reset project overrides?' : confirmation === 'attachments' ? 'Remove saved attachments?' : 'Remove additional folder?'}</DialogTitle><DialogDescription>{confirmation === 'discard' ? 'Your unsaved instruction changes will be lost.' : confirmation === 'reset' ? 'This project will use app defaults for its model, mode, and suggestions. Tool permissions and instruction files stay unchanged.' : confirmation === 'attachments' ? 'All saved attachment snapshots will be permanently removed. Attachments referenced by older chats will no longer be available. Chat text stays saved.' : 'After you reconnect, this project can no longer use the folder. No files are deleted.'}</DialogDescription></DialogHeader><DialogFooter><Button variant="ghost" disabled={pending} onClick={() => setConfirmation(undefined)}>Cancel</Button><Button variant={confirmation === 'reset' ? 'default' : 'destructive'} disabled={pending} onClick={() => void confirm()}>{confirmation === 'discard' ? 'Discard changes' : confirmation === 'reset' ? 'Reset overrides' : 'Remove'}</Button></DialogFooter></DialogContent></Dialog>
+  <Dialog open={!!confirmation} onOpenChange={value => { if (!value && !pending) setConfirmation(undefined); }}><DialogContent className="handwork-chat-dialog" data-tone={confirmation === 'reset' ? undefined : 'danger'} showCloseButton={!pending}><DialogHeader><HandworkDialogCloth /><DialogTitle>{confirmation === 'discard' ? 'Discard unsaved instructions?' : confirmation === 'reset' ? 'Reset project overrides?' : confirmation === 'attachments' ? 'Remove saved attachments?' : 'Remove additional folder?'}</DialogTitle><DialogDescription>{confirmation === 'discard' ? 'Your unsaved instruction changes will be lost.' : confirmation === 'reset' ? 'This project will use app defaults for its model, mode, and suggestions. Tool permissions and instruction files stay unchanged.' : confirmation === 'attachments' ? 'All saved attachment snapshots will be permanently removed. Attachments referenced by older chats will no longer be available. Chat text stays saved.' : 'After you reconnect, this project can no longer use the folder. No files are deleted.'}</DialogDescription></DialogHeader><DialogFooter><Button variant="ghost" disabled={pending} onClick={() => setConfirmation(undefined)}>Cancel</Button><Button variant={confirmation === 'reset' ? 'default' : 'destructive'} data-dangerous={confirmation === 'reset' ? undefined : ''} disabled={pending} onClick={() => void confirm()}>{confirmation === 'discard' ? 'Discard changes' : confirmation === 'reset' ? 'Reset overrides' : 'Remove'}</Button></DialogFooter></DialogContent></Dialog>
   </>;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search } from 'honestui/icons';
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogBody } from '@/components/ui/dialog';
+import { HandworkDialogCloth } from './HandworkDialogCloth';
 import { Input } from '@/components/ui/input';
 import type { DesktopPreferences } from '@/lib/desktop-api';
 import { isMac, matchScore, shortcutLabel } from '@/lib/saved-prompts';
@@ -25,7 +26,7 @@ export function HandworkShortcuts({ open, onOpenChange, preferences, desktop }: 
     .filter(group => group.items.length), [preferences?.sendKey, preferences?.quickEntryShortcut, desktop, query]);
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogPopup className="handwork-shortcuts" initialFocus={() => document.getElementById('handwork-shortcut-filter')}>
-      <DialogHeader><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Open this list any time with <kbd>{shortcutLabel('Mod+/')}</kbd> or from the command palette.</DialogDescription></DialogHeader>
+      <DialogHeader><HandworkDialogCloth fit /><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Open this list any time with <kbd>{shortcutLabel('Mod+/')}</kbd> or from the command palette.</DialogDescription></DialogHeader>
       <DialogBody>
         <div className="handwork-shortcut-filter">
           <Search aria-hidden width={14} height={14} />

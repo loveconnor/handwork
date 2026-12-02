@@ -17,6 +17,33 @@ const desktop = vi.hoisted(() => ({
   listModels: vi.fn(),
   usage: vi.fn(),
 }));
+vi.mock("@/ui/Tray", () => ({
+  gloss: () => ({}),
+  inkStyle: () => ({}),
+  trayStyle: () => ({}),
+  Tray: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  SectionHeading: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  Note: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+  Key: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  LitRow: ({
+    children,
+    onPress,
+    label,
+    accessibilityLabel,
+  }: {
+    children?: ReactNode;
+    onPress?: () => void;
+    label?: string;
+    accessibilityLabel?: string;
+  }) => (
+    <button aria-label={accessibilityLabel ?? label} onClick={onPress}>
+      {children}
+    </button>
+  ),
+  Stitches: () => null,
+  Toggle: () => null,
+  KeySwitch: () => null,
+}));
 vi.mock("react-native", () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,

@@ -43,7 +43,7 @@ export function SessionTitle({
   title: string;
   subtitle: string;
 }) {
-  const styles = useStyles();
+  const styles = useStyles("sea");
   const { width } = useWindowDimensions();
   if (Platform.OS === "android")
     return (
@@ -171,7 +171,7 @@ export function SessionToolbar({
               <Svg width={24} height={24} viewBox="0 0 24 24">
                 <Path
                   d="M3 7h8M7 3v8M5 21 19 3M15 17h6"
-                  stroke={colors.content}
+                  stroke={colors.onSea}
                   strokeWidth={1.8}
                   strokeLinecap="round"
                 />
@@ -213,7 +213,7 @@ export function SessionToolbar({
                     cx={cx}
                     cy={12}
                     r={2}
-                    fill={colors.content}
+                    fill={colors.onSea}
                   />
                 ))}
               </Svg>
@@ -284,7 +284,7 @@ export function SessionToolbar({
           onPress={openChanges}
         >
           {changed > 0 ? (
-            <Stack.Toolbar.Badge>{String(changed)}</Stack.Toolbar.Badge>
+            <Stack.Toolbar.Badge style={{ backgroundColor: colors.onSea, color: colors.sea }}>{String(changed)}</Stack.Toolbar.Badge>
           ) : null}
         </Stack.Toolbar.Button>
       ) : null}
@@ -389,7 +389,7 @@ const useStyles = themedStyles((colors) => ({
   name: {
     color: colors.content,
     fontSize: 17,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   meta: {
     color: colors.muted,

@@ -8,7 +8,7 @@ private final class TranscriptDisplayTarget: NSObject {
 
 final class NativeTranscriptView: ExpoView, UIScrollViewDelegate {
   /// How far above the top inset the anchored message rests, as Transcript.tsx.
-  private static let anchorLift: CGFloat = 36
+  private static let anchorLift: CGFloat = 16
   let onStatus = EventDispatcher()
   let onAction = EventDispatcher()
   let onScrollState = EventDispatcher()
@@ -630,7 +630,7 @@ final class NativeTranscriptView: ExpoView, UIScrollViewDelegate {
     let controller = UIViewController()
     let textView = UITextView()
     textView.text = text
-    textView.font = .systemFont(ofSize: 16 * style.scale)
+    textView.font = TranscriptFont.sans(16 * style.scale)
     textView.isEditable = false
     textView.isSelectable = true
     textView.backgroundColor = .transcriptHex(style.surface)

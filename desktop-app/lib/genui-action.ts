@@ -39,6 +39,8 @@ export function actionSubmission(prompt: string): ActionSubmission | null {
     return fields.size ? { message, fields: [...fields].map(([label, value]) => ({ label, value })) } : null;
   }
   const fields: ActionSubmission['fields'] = [];
+  // A form writes a value after its label. "Also:" with lines under it is someone's own writing.
+  if (/^[^\n:]+:[ \t]*\n(?![\p{L}\p{N}][^\n:]*:)/mu.test(details)) return null;
   for (const line of details.split('\n')) {
     const match = /^([\p{L}\p{N}][\p{L}\p{N} ·/_()-]*):[ \t]*(.*)$/u.exec(line);
     if (match) fields.push({ label: match[1], value: match[2] });

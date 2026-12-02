@@ -6,12 +6,13 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { CodeView, type CodeRow } from "@/features/files/CodeView";
 import {
   CodeHeaderTitle,
-  HeaderBlur,
+  HeaderCloth,
   HeaderButton,
   useWrapPreference,
 } from "@/features/files/codeScreen";
 import type { ChangedFile } from "@/features/workspace/types";
-import { themedStyles, useColors } from "@/ui/theme";
+import { FRINGE_REACH } from "@/ui/Cloth";
+import { themedStyles } from "@/ui/theme";
 
 import { formatCount, splitPath, STATUS_LETTER, useDiffTheme } from "./diffTheme";
 
@@ -23,7 +24,6 @@ import { formatCount, splitPath, STATUS_LETTER, useDiffTheme } from "./diffTheme
  * wrap. It shows the diff as it was when opened.
  */
 export function DiffScreen({ file }: { file: ChangedFile | undefined }) {
-  const colors = useColors();
   const styles = useStyles();
   const { name, dir } = splitPath(file?.relative ?? "");
   const diff = useDiffTheme();
@@ -53,17 +53,17 @@ export function DiffScreen({ file }: { file: ChangedFile | undefined }) {
           headerTitle: () => (
             <CodeHeaderTitle name={name}>
               {file ? (
-                <Text style={{ color: diff.status[file.status] }}>
+                <Text style={styles.count}>
                   {STATUS_LETTER[file.status]}{" "}
                 </Text>
               ) : null}
               {dir || "/"}
               {"  "}
               {file?.additions ? (
-                <Text style={{ color: diff.add.fg }}>+{formatCount(file.additions)} </Text>
+                <Text style={styles.count}>+{formatCount(file.additions)} </Text>
               ) : null}
               {file?.deletions ? (
-                <Text style={{ color: diff.del.fg }}>-{formatCount(file.deletions)}</Text>
+                <Text style={styles.count}>-{formatCount(file.deletions)}</Text>
               ) : null}
             </CodeHeaderTitle>
           ),
@@ -88,7 +88,7 @@ export function DiffScreen({ file }: { file: ChangedFile | undefined }) {
           <Text style={styles.note}>This diff is no longer available. Open it again from Changes.</Text>
         </ScrollView>
       )}
-      <HeaderBlur color={colors.sheet} />
+      <HeaderCloth />
     </GestureHandlerRootView>
   );
 }
@@ -97,9 +97,13 @@ const useStyles = themedStyles((colors) => ({
   root: {
     flex: 1,
   },
+  // The diff's green and red would be lost on the cloth.
+  count: {
+    color: colors.onSea,
+  },
   note: {
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: FRINGE_REACH,
     color: colors.muted,
     fontSize: 15,
   },

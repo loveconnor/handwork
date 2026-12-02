@@ -209,7 +209,7 @@ describe("transcript anchoring", () => {
   it("opens a working session anchored", () => {
     render([userTurn("previous", "Earlier message")], true);
     flushFrames();
-    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 36, animated: false });
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 16, animated: false });
     const scroll = listProps.renderScrollComponent(listProps).props;
     expect(scroll.blankSpace.get()).toBeGreaterThan(0);
   });
@@ -265,7 +265,7 @@ describe("transcript anchoring", () => {
     expect(native.scrollTo).not.toHaveBeenCalled();
 
     flushFrames();
-    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 36, animated: false });
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 16, animated: false });
   });
 
   it("keeps the first prompt at the exact anchor when confirmation adds the reply", () => {
@@ -279,7 +279,7 @@ describe("transcript anchoring", () => {
     expect(native.scrollTo).not.toHaveBeenCalled();
 
     flushFrames();
-    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 36, animated: false });
+    expect(native.scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 16, animated: false });
     expect(scrollToEnd).not.toHaveBeenCalled();
   });
 

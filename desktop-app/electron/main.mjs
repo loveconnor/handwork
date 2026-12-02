@@ -79,7 +79,7 @@ function syncTray(enabled) {
   if (process.platform !== 'win32') return;
   if (!enabled) { tray?.destroy(); tray = undefined; return; }
   if (tray) return;
-  tray = new Tray(nativeImage.createFromPath(appIcon).resize({ width: 16, height: 16 }));
+  tray = new Tray(process.platform === 'darwin' ? path.join(root, 'electron', 'assets', 'trayTemplate.png') : nativeImage.createFromPath(appIcon).resize({ width: 16, height: 16 }));
   tray.setToolTip('Handwork');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Handwork', click: showMainWindow },
@@ -158,11 +158,11 @@ function createWindow() {
     autoHideMenuBar: true,
     width: 1280, height: 860, minWidth: 800, minHeight: 600,
     // Window controls sit above the sidebar; the workspace toolbar shares the top edge.
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 16 } } : {}),
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 25 } } : {}),
     // Integrate Windows caption buttons into the app toolbar, like macOS.
     ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: false } : {}),
     // Match the system theme's chrome so a light-mode launch doesn't flash dark.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f10' : '#f6f5f2',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f10' : '#f4f4f5',
     webPreferences: {
       preload: path.join(root, 'electron', 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false,

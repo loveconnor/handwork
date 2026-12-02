@@ -4,6 +4,41 @@ import { afterEach, expect, it, vi } from "vitest";
 import { WorkspacePicker } from "@/features/connection/WorkspacePicker";
 
 const app = vi.hoisted(() => ({ os: "ios" }));
+vi.mock("@/ui/Cloth", () => ({
+  ClothHeader: () => null,
+  ClothSheet: () => null,
+  ClothSwatch: () => null,
+  FRINGE_HEIGHT: 40,
+  FRINGE_REACH: 24,
+  HEM_HEIGHT: 150,
+}));
+vi.mock("@/ui/Tray", () => ({
+  gloss: () => ({}),
+  inkStyle: () => ({}),
+  trayStyle: () => ({}),
+  Tray: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  SectionHeading: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  Note: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+  Key: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+  LitRow: ({
+    children,
+    onPress,
+    label,
+    accessibilityLabel,
+  }: {
+    children?: ReactNode;
+    onPress?: () => void;
+    label?: string;
+    accessibilityLabel?: string;
+  }) => (
+    <button aria-label={accessibilityLabel ?? label} onClick={onPress}>
+      {children}
+    </button>
+  ),
+  Stitches: () => null,
+  Toggle: () => null,
+  KeySwitch: () => null,
+}));
 vi.mock("expo-haptics", () => ({ selectionAsync: vi.fn() }));
 vi.mock("react-native", () => ({
   Platform: { get OS() { return app.os; } },
@@ -24,11 +59,14 @@ vi.mock("@/features/connection/ConnectionProvider", () => ({
 vi.mock("@/features/connection/ConnectScreen", () => ({ connectionStyleSheet: () => ({}) }));
 vi.mock("@/features/mascots/PixelMascot", () => ({ MonoMascot: () => null }));
 vi.mock("@/features/mascots/ProjectMascot", () => ({ ProjectMascot: () => null }));
-vi.mock("@/features/settings/SettingsUI", () => ({ SettingsRow: () => null }));
+vi.mock("@/features/settings/SettingsArt", () => ({ Crowd: () => null }));
+vi.mock("@/features/settings/SettingsHero", () => ({ Hero: () => null }));
+vi.mock("react-native-reanimated", () => ({ default: { View: () => null }, ZoomIn: {} }));
 vi.mock("@/ui/GradualBlur", () => ({ GradualBlur: () => null }));
 vi.mock("@/ui/Icon", () => ({ Icon: () => null }));
 vi.mock("@/ui/LiquidView", () => ({ LiquidView: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
-vi.mock("@/ui/theme", () => ({
+vi.mock("@/ui/theme", async () => ({
+  OnSurface: (await import("react")).createContext("page"), blend: () => "black",
   themedStyles: (create: (colors: object) => object) => () => create({}),
   useColors: () => ({ sheet: "black" }), withAlpha: () => "black", radii: { card: 20 },
 }));
@@ -46,16 +84,16 @@ it("puts the iOS editing scroll view at the screen root, like Settings", () => {
   const container = render(true);
   expect(container.firstElementChild?.tagName).toBe("MAIN");
   expect(container.querySelector("main")?.dataset.insets).toBe("automatic");
-  expect(container.querySelector("main")?.style.paddingTop).toBe("4px");
+  expect(container.querySelector("main")?.style.paddingTop).toBe("0px");
 });
 it("reserves Android's transparent header height before project rows", () => {
   app.os = "android";
   const container = render(true);
   expect(container.querySelector("main")?.dataset.insets).toBe("never");
-  expect(container.querySelector("main")?.style.paddingTop).toBe("92px");
+  expect(container.querySelector("main")?.style.paddingTop).toBe("80px");
 });
 it("retains the standalone workspace screen wrapper and safe-area spacing", () => {
   const container = render(false);
   expect(container.firstElementChild?.tagName).toBe("DIV");
-  expect(container.querySelector("main")?.style.paddingTop).toBe("72px");
+  expect(container.querySelector("main")?.style.paddingTop).toBe("246px");
 });

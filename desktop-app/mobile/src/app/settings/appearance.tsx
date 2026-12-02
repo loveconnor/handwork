@@ -1,22 +1,20 @@
-import { Host, Picker, Slider, Text as NativeText } from "@expo/ui/swift-ui";
+import { Host, Slider } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  pickerStyle,
-  tag,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
+import Animated, { FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
 
 import {
   OPACITY_RANGE,
@@ -26,14 +24,15 @@ import {
   useAppearancePreference,
   type AppearancePreference,
 } from "@/features/settings/appearance";
+import { Hanging, Phones } from "@/features/settings/SettingsArt";
+import { Hero } from "@/features/settings/SettingsHero";
 import { SettingsPage, SettingsRow } from "@/features/settings/SettingsUI";
 import { useCollapsedToolCalls } from "@/features/settings/toolCalls";
 import { projectForRoute } from "@/features/workspace/routing";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
-import { Icon } from "@/ui/Icon";
+import { Icon, type IconName } from "@/ui/Icon";
+import { KeySwitch, SectionHeading, Toggle, Tray } from "@/ui/Tray";
 import {
-  paletteFor,
-  radii,
   setTheme,
   themedStyles,
   THEMES,
@@ -43,59 +42,60 @@ import {
 } from "@/ui/theme";
 
 // Appearance: the open project's empty-session background first, shown as it
-// will look, then light, dark or the phone's own as a native segmented
-// control, the theme both are drawn in as a list, and how the transcript
+// will look, then light, dark or the phone's own, the cloth the app is laid
+// with, and how the transcript
 // shows tool calls.
 export default function AppearanceScreen() {
-  const styles = useStyles();
   const { projectId } = useLocalSearchParams<{ projectId?: string }>();
   const project = projectForRoute(useWorkspace().projects, projectId);
+  const theme = THEMES[useTheme()].label;
+  const [preference] = useAppearancePreference();
   return (
-    <SettingsPage>
+    <SettingsPage
+      hero={
+        <Hero
+          title={theme}
+          subtitle={
+            preference === "system" ? "Follows your phone." : `Always ${preference}.`
+          }
+          beside={project ? <ProjectPhones projectId={project.id} /> : <Phones />}
+        />
+      }
+    >
+      <SchemeControl />
+      <ThemeList />
       {project ? (
         <>
-          <Text style={[styles.heading, styles.firstHeading]}>
-            Background image
-          </Text>
+          <SectionHeading>{`Behind new sessions in ${project.name}`}</SectionHeading>
           <BackgroundSection projectId={project.id} />
         </>
       ) : null}
-      <Text style={[styles.heading, !project && styles.firstHeading]}>
-        Color scheme
-      </Text>
-      <SchemeControl />
-      <ThemeList />
       <TranscriptSection />
     </SettingsPage>
   );
 }
 
-const SCHEMES = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-] as const satisfies { value: AppearancePreference; label: string }[];
+/** The phones with the open project's photo on them. */
+function ProjectPhones({ projectId }: { projectId: string }) {
+  return <Phones background={useEmptyBackground(projectId).background} />;
+}
 
-/** Light, dark or the phone's own, as iOS's own segmented control. */
+const SCHEMES = [
+  { value: "system", label: "System", icon: "appearance" },
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+] as const satisfies { value: AppearancePreference; label: string; icon: IconName }[];
+
+/** Light, dark or the phone's own. */
 function SchemeControl() {
   const [preference, setPreference] = useAppearancePreference();
   return (
-    <Host matchContents={{ vertical: true }}>
-      <Picker
-        selection={preference}
-        onSelectionChange={(value) => {
-          void Haptics.selectionAsync();
-          setPreference(value as AppearancePreference);
-        }}
-        modifiers={[pickerStyle("segmented")]}
-      >
-        {SCHEMES.map((option) => (
-          <NativeText key={option.value} modifiers={[tag(option.value)]}>
-            {option.label}
-          </NativeText>
-        ))}
-      </Picker>
-    </Host>
+    <KeySwitch
+      label="Color scheme"
+      options={SCHEMES}
+      value={preference}
+      onChange={setPreference}
+    />
   );
 }
 
@@ -105,7 +105,7 @@ function ThemeList() {
   const colors = useColors();
   const styles = useStyles();
   const theme = useTheme();
-  // The tapped row checks at once; the app redraws in its theme a frame
+  // The tapped swatch is ringed at once; the app redraws in its theme a frame
   // later, so the tap answers before that work starts.
   const [tapped, setTapped] = useState<ThemeName | null>(null);
   const shown = tapped ?? theme;
@@ -122,71 +122,92 @@ function ThemeList() {
   };
   return (
     <>
-      <Text style={styles.heading}>Theme</Text>
-      <View style={styles.card}>
-        {THEME_NAMES.map((name, index) => (
-          <Fragment key={name}>
-            {index > 0 ? <View style={styles.divider} /> : null}
-            <SettingsRow
-              icon={<Swatch name={name} />}
-              label={THEMES[name].label}
-              showChevron={false}
-              accessory={
-                name === shown ? (
-                  <Icon name="check" size={18} color={colors.accent} />
-                ) : null
-              }
+      <SectionHeading>Cloth</SectionHeading>
+      <Tray style={styles.cloths}>
+        <View style={[styles.rail, { backgroundColor: colors.faint }]} />
+        {THEME_NAMES.map((name, index) => {
+          const on = name === shown;
+          return (
+            <Pressable
+              key={name}
+              accessibilityRole="radio"
+              accessibilityLabel={THEMES[name].label}
+              accessibilityState={{ checked: on, selected: on }}
               onPress={() => pick(name)}
-            />
-          </Fragment>
-        ))}
-      </View>
+              style={({ pressed }) => [styles.cloth, pressed && styles.pressed]}
+            >
+              <View style={styles.hang}>
+                <Hanging name={name} on={on} index={index} height={62} drop={34} />
+              </View>
+              <Text style={[styles.clothLabel, on && styles.clothLabelOn]} numberOfLines={1}>
+                {THEMES[name].label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </Tray>
     </>
   );
 }
 
 /** Tool calls folded to their phase's label until tapped, on by default. */
 function TranscriptSection() {
-  const colors = useColors();
-  const styles = useStyles();
   const [collapsed, setCollapsed] = useCollapsedToolCalls();
   return (
     <>
-      <Text style={styles.heading}>Transcript</Text>
-      <View style={styles.card}>
+      <SectionHeading>Transcript</SectionHeading>
+      <Tray>
+        <ToolCallsPreview collapsed={collapsed} />
         <SettingsRow
           icon="wrench"
           label="Collapse tool calls"
+          detail="Tap a step to see what it did."
           onPress={() => setCollapsed(!collapsed)}
           accessory={
-            <Switch
-              value={collapsed}
-              onValueChange={setCollapsed}
-              trackColor={{ true: colors.accent }}
-            />
+            <Toggle label="Collapse tool calls" value={collapsed} onChange={setCollapsed} />
           }
         />
-      </View>
-      <Text style={styles.note}>
-        Show only the label of the step the agent is on. Tap a step to see its
-        tool calls.
-      </Text>
+      </Tray>
     </>
   );
 }
 
-/** A theme in both schemes at once: its light and dark backgrounds split
- *  across a circle, its accent at the centre. */
-function Swatch({ name }: { name: ThemeName }) {
+const STEPS: { icon: IconName; text: string }[] = [
+  { icon: "file", text: "Read forecast.ts" },
+  { icon: "edit", text: "Edited forecast.ts" },
+  { icon: "terminal", text: "Ran npm test" },
+];
+
+/** A turn's work, as the transcript would show it. */
+function ToolCallsPreview({ collapsed }: { collapsed: boolean }) {
+  const colors = useColors();
   const styles = useStyles();
-  const light = paletteFor("light", name);
-  const dark = paletteFor("dark", name);
   return (
-    <View style={styles.swatch}>
-      <View style={[styles.swatchHalf, { backgroundColor: light.surface }]} />
-      <View style={[styles.swatchHalf, { backgroundColor: dark.surface }]} />
-      <View style={[styles.swatchAccent, { backgroundColor: dark.accent }]} />
-    </View>
+    <Animated.View
+      layout={LinearTransition.duration(260)}
+      style={styles.work}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={styles.phase}>
+        <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={14} color={colors.muted} />
+        <Text style={styles.phaseLabel}>Fixing the forecast</Text>
+        <Text style={styles.stepText}>3 steps</Text>
+      </View>
+      {collapsed
+        ? null
+        : STEPS.map((step, index) => (
+            <Animated.View
+              key={step.text}
+              entering={FadeInDown.delay(index * 60).duration(240)}
+              exiting={FadeOut.duration(110)}
+              style={styles.step}
+            >
+              <Icon name={step.icon} size={14} color={colors.faint} />
+              <Text style={styles.stepText}>{step.text}</Text>
+            </Animated.View>
+          ))}
+    </Animated.View>
   );
 }
 
@@ -198,7 +219,7 @@ function BackgroundSection({ projectId }: { projectId: string }) {
   const controls = useEmptyBackground(projectId);
   const { settings, background, busy } = controls;
   return (
-    <View style={[styles.card, styles.backgroundCard]}>
+    <Tray>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={settings.image ? "Change photo" : "Choose photo"}
@@ -234,13 +255,12 @@ function BackgroundSection({ projectId }: { projectId: string }) {
                   step={0.01}
                   onValueChange={controls.setOpacity}
                   modifiers={[
-                    tint(colors.accent),
+                    tint(colors.sea),
                     accessibilityLabel("Background visibility"),
                   ]}
                 />
               </Host>
             </View>
-            <View style={styles.divider} />
           </>
         ) : null}
         <SettingsRow
@@ -250,7 +270,6 @@ function BackgroundSection({ projectId }: { projectId: string }) {
         />
         {settings.image ? (
           <>
-            <View style={styles.divider} />
             <SettingsRow
               icon="trash"
               label="Remove photo"
@@ -261,56 +280,22 @@ function BackgroundSection({ projectId }: { projectId: string }) {
           </>
         ) : null}
       </View>
-    </View>
+    </Tray>
   );
 }
 
 const useStyles = themedStyles((colors) => ({
-  heading: {
-    color: colors.muted,
-    fontSize: 15,
-    marginTop: 24,
-    marginBottom: 8,
-    marginLeft: 16,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.card,
-    borderCurve: "continuous",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  // Inset to the rows' labels, past their icons.
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 40,
-    backgroundColor: colors.stroke,
-  },
-  note: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 8,
-    marginHorizontal: 16,
-  },
-  firstHeading: {
-    marginTop: 4,
-  },
   pressed: {
     opacity: 0.7,
   },
-  backgroundCard: {
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    gap: 4,
-  },
   preview: {
     height: 220,
-    borderRadius: radii.card - 8,
+    borderRadius: 15,
+    borderCurve: "continuous",
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: StyleSheet.hairlineWidth * 2,
     borderColor: colors.stroke,
   },
   previewEmpty: {
@@ -321,35 +306,80 @@ const useStyles = themedStyles((colors) => ({
     color: colors.muted,
     fontSize: 15,
   },
-  // Under the preview, in line with the other cards' rows.
   backgroundRows: {
-    marginTop: 6,
-    marginHorizontal: -2,
+    marginTop: 2,
+    gap: 2,
   },
-  swatch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+  cloths: {
+    flexDirection: "row",
+    gap: 0,
+    paddingTop: 16,
+    paddingBottom: 12,
+    paddingHorizontal: 10,
+  },
+  rail: {
+    position: "absolute",
+    left: 14,
+    right: 14,
+    top: 18,
+    height: 4,
+    borderRadius: 2,
+  },
+  cloth: {
+    flex: 1,
+    alignItems: "center",
+    gap: 6,
+  },
+  hang: {
+    flexDirection: "row",
+    height: 152,
+    width: "80%",
+  },
+  work: {
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
+    marginBottom: 2,
+    borderRadius: 15,
+    borderCurve: "continuous",
+    backgroundColor: colors.background,
+    overflow: "hidden",
+  },
+  phase: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.stroke,
+    gap: 8,
   },
-  swatchHalf: {
-    flex: 1,
-    alignSelf: "stretch",
+  phaseLabel: {
+    color: colors.content,
+    fontSize: 14,
+    fontWeight: "500",
   },
-  swatchAccent: {
-    position: "absolute",
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  step: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginLeft: 6,
+    paddingLeft: 15,
+    borderLeftWidth: 1.5,
+    borderLeftColor: colors.rail,
+  },
+  stepText: {
+    color: colors.muted,
+    fontSize: 13,
+  },
+  clothLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  clothLabelOn: {
+    color: colors.content,
   },
   visibility: {
     paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 10,
   },
   slider: {
     height: 44,

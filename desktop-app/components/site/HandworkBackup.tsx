@@ -1,6 +1,7 @@
 "use client";
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { HandworkDialogCloth } from './HandworkDialogCloth';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { BackupPreview, DesktopAPI, RestoreCategory, RestoreResult } from '@/lib/desktop-api';
@@ -55,6 +56,7 @@ export function HandworkBackup({ api, disabled, busy, run, onMessage, onRestored
     <Dialog open={!!preview} onOpenChange={value => { if (!value && !restoring) setPreview(undefined); }}>
       <DialogContent className="handwork-chat-dialog handwork-restore-dialog" showCloseButton={!restoring}>
         <DialogHeader>
+          <HandworkDialogCloth />
           <DialogTitle>Restore from backup?</DialogTitle>
           <DialogDescription>{preview ? `${preview.fileName} · made ${dated(preview.createdAt)}${preview.appVersion ? ` with Handwork ${preview.appVersion}` : ''} · ${megabytes(preview.size)}. The backup was checked and is complete.` : ''}</DialogDescription>
         </DialogHeader>

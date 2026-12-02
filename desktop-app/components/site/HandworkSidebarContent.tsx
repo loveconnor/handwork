@@ -102,10 +102,12 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
     <Menu>
       <MenuTrigger render={<Button className="handwork-chat-menu-trigger" variant="ghost" size="icon-sm" aria-label={`Options for ${chat.label}`} title="Chat options" disabled={disabled} />}><Ellipsis aria-hidden width={16} height={16} /></MenuTrigger>
       <MenuPopup align="start" side="right" sideOffset={6} className="handwork-chat-menu" aria-label={`Options for ${chat.label}`}>
-        <MenuItem onClick={() => onRename(chat)}><Pencil aria-hidden />Rename</MenuItem>
-        {!chat.archived && <MenuItem onClick={() => onPin(chat)}><Pin aria-hidden />{chat.pinned ? 'Unpin' : 'Pin'}</MenuItem>}
-        {chat.archived ? <MenuItem onClick={() => onArchive(chat, false)}><ArchiveRestore aria-hidden />Restore</MenuItem>
-          : <MenuItem disabled={running} onClick={() => onArchive(chat, true)}><Archive aria-hidden />Archive</MenuItem>}
+        <div className="handwork-menu-keys">
+          <MenuItem onClick={() => onRename(chat)}><Pencil aria-hidden />Rename</MenuItem>
+          {!chat.archived && <MenuItem onClick={() => onPin(chat)}><Pin aria-hidden />{chat.pinned ? 'Unpin' : 'Pin'}</MenuItem>}
+          {chat.archived ? <MenuItem onClick={() => onArchive(chat, false)}><ArchiveRestore aria-hidden />Restore</MenuItem>
+            : <MenuItem disabled={running} onClick={() => onArchive(chat, true)}><Archive aria-hidden />Archive</MenuItem>}
+        </div>
         {openSessions.includes(chat.id) && <MenuItem onClick={() => onClose(chat.id)}><X aria-hidden />Close tab</MenuItem>}
         {(flagged === 'failed' || flagged === 'interrupted') && <MenuItem onClick={() => onDismissIssue(chat.id)}><X aria-hidden />Dismiss status</MenuItem>}
         <MenuSeparator />
@@ -172,6 +174,7 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
       </div></CollapsibleChats>
     </section>}
     <div className="handwork-sidebar-section-heading"><span>Projects</span><Button variant="ghost" size="icon-sm" aria-label="Add project" disabled={disabled} onClick={onAdd}><Plus aria-hidden width={15} height={15} /></Button></div>
+    {!projects.length && <Button variant="ghost" size="sm" className="handwork-sidebar-add" disabled={disabled} onClick={onAdd}><Plus aria-hidden width={14} height={14} />Add a project</Button>}
     {projects.map(project => {
       const chats = active.filter(chat => chat.workspace === project);
       const open = !collapsed.has(project);

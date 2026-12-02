@@ -36,6 +36,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CircleButton } from "@/ui/CircleButton";
+import { ClothHeader, FRINGE_HEIGHT, FRINGE_REACH } from "@/ui/Cloth";
 import { GradualBlur } from "@/ui/GradualBlur";
 import { Icon, type IconName } from "@/ui/Icon";
 import {
@@ -48,7 +49,7 @@ import {
   useSceneKey,
 } from "@/ui/SceneFade";
 import { GlassBlurTarget, GlassPresence, LiquidView } from "@/ui/LiquidView";
-import { themedStyles, useColors } from "@/ui/theme";
+import { OnSurface, themedStyles, useColors } from "@/ui/theme";
 
 const HEADER_HEIGHT = 44;
 /** The scroll-to-end button above the composer. */
@@ -58,15 +59,12 @@ const KEYBOARD_GAP = 8;
 /** How far past the header and composer the blur keeps fading. Content rests
  *  clear of it (see `top` and `bottom`), so it only dims once scrolled underneath. */
 const FADE = 16;
-/** The header's fade reaches further, so content softens well before it goes under. */
-const TOP_FADE = 36;
 /** How far the blur reaches up a page without the composer. */
 const PAGE_FADE = 40;
-/** How far below the header the Changes and Files pages start. Their first row
- *  centres its text in a list-row height, which keeps the text clear of the fade. */
-const PAGE_TOP_GAP = 8;
+/** How far below the header list pages start, clear of the cloth's fringe. */
+const PAGE_TOP_GAP = FRINGE_REACH;
 /** The line under the header, when a screen has one; pages start below it. */
-const BELOW_HEIGHT = 22;
+const BELOW_HEIGHT = 26;
 /** Space between the header and that line. */
 const BELOW_GAP = 2;
 /** Matches `nativeID` on the composer input, for interactive keyboard dismissal. */
@@ -217,6 +215,8 @@ export type Chrome = {
   /** A short line centred under the header, e.g. the branch and its changes;
    *  it stays put while pages slide beneath it. */
   below?: ReactNode;
+  /** Whether its agent is at work: a thread of light runs through the cloth. */
+  busy?: boolean;
   /** Omit for a screen without one; content then runs to the bottom safe area. */
   composer?: ReactNode;
   /** Moves the composer with its blur and scroll button, e.g. off with a page
@@ -246,6 +246,7 @@ export function SessionScreen({
   action,
   trailing,
   below,
+  busy,
   composer,
   dockStyle,
 }: Chrome & {
@@ -270,6 +271,7 @@ export function SessionScreen({
         action,
         trailing,
         below,
+        busy,
         composer,
         dockStyle,
       });
@@ -287,6 +289,7 @@ export function SessionScreen({
       action,
       trailing,
       below,
+      busy,
       composer,
       dockStyle,
     ],
@@ -476,7 +479,7 @@ export function SessionFrame({
   // reads these insets and publishes chrome itself, so an unstable value loops.
   const layout = useMemo<SessionLayout>(
     () => ({
-      top: frameBottom + TOP_FADE,
+      top: frameBottom + FRINGE_HEIGHT,
       pageTop: frameBottom + PAGE_TOP_GAP,
       bottom: contentBottom,
       bareBottom: composerBottom + PAGE_FADE,
@@ -540,11 +543,7 @@ export function SessionFrame({
 
             {/* Under the native header too, which is transparent over it. */}
             {covered ? null : (
-              <GradualBlur
-                edge="top"
-                height={frameBottom + TOP_FADE}
-                color={colors.background}
-              />
+              <ClothHeader height={frameBottom} busy={chrome?.busy} />
             )}
             {/* Under a native header the line has no push of its own:
                 the screen it belongs to slides in with it. Hidden until the
@@ -561,10 +560,11 @@ export function SessionFrame({
                   nativeHeaderHeight === 0 && styles.unplaced,
                 ]}
               >
-                {chrome.below}
+                <OnSurface value="sea">{chrome.below}</OnSurface>
               </View>
             ) : null}
             {native || covered ? null : (
+              <OnSurface value="sea">
               <>
                 {centerLayers.map((layer) =>
                   layer.chrome.below ? (
@@ -627,6 +627,7 @@ export function SessionFrame({
                 </View>
               </View>
               </>
+              </OnSurface>
             )}
 
             {/* Hidden rather than unmounted without a composer, so its measured

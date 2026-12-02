@@ -38,6 +38,10 @@ export const ACCESS_MODES: {
   },
 ];
 
+/** How far a mode reaches without asking, in stitches out of ACCESS_MODES.length. */
+export const accessReach = (id: RuntimeMode) =>
+  ACCESS_MODES.findIndex((mode) => mode.id === id) + 1;
+
 export const DEFAULT_ACCESS: RuntimeMode = "supervised";
 
 export function accessMode(id: RuntimeMode | undefined) {

@@ -646,6 +646,7 @@ export function HandworkWorkbench({ api, workspace, request, onClose, treeHost, 
     // for Markdown, Save while there are unsaved edits, and the language server while it has news.
     // A saved file says nothing; its tab, and the tree, already say which file it is.
     const fileState = file && file.status === 'ready' ? <div className="handwork-editor-state-group">
+      <span className="handwork-editor-where" title={file.path}>{file.path.includes('/') ? file.path.split('/').slice(0, -1).join(' / ') : baseName(workspace)}</span>
       {isMarkdown(file.path) && <div className="handwork-view-switch" role="radiogroup" aria-label="Show as">
         {(['source', 'preview'] as const).map(mode => {
           const on = (mode === 'preview') === previewing;

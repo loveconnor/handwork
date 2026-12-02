@@ -10,11 +10,12 @@ import { FileTypeIcon } from "@/features/files/FileTypeIcon";
 import { GradualBlur } from "@/ui/GradualBlur";
 import { Icon, type IconName } from "@/ui/Icon";
 import { LiquidView } from "@/ui/LiquidView";
+import { trayStyle } from "@/ui/Tray";
 import { withAlpha, themedStyles, useColors } from "@/ui/theme";
 
 import { CommitSheet } from "./CommitSheet";
 import { keepDiff } from "./shownDiffs";
-import { formatCount, MONO, splitPath, STATUS_LETTER, useDiffTheme } from "./diffTheme";
+import { formatCount, MONO, MONO_MEDIUM, splitPath, STATUS_LETTER, useDiffTheme } from "./diffTheme";
 
 /** The commit button: the resting composer's height, so the pages' bottoms match. */
 const BAR = 50;
@@ -207,13 +208,14 @@ export function ChangesView({
               accessibilityLabel={bar.label}
               disabled={stagingAll}
               pressedScale={1.02}
+              tintColor={colors.sea}
               style={styles.barButton}
               innerStyle={styles.barInner}
             >
               {stagingAll ? (
-                <ActivityIndicator color={colors.content} />
+                <ActivityIndicator color={colors.onSea} />
               ) : (
-                <Icon name={bar.icon} size={18} />
+                <Icon name={bar.icon} size={18} color={colors.onSea} />
               )}
               <Text style={styles.barLabel}>{bar.label}</Text>
             </LiquidView>
@@ -367,7 +369,7 @@ function FileChange({
         style={[styles.check, staged && styles.checkOn, partly && styles.checkPartly]}
       >
         {staged ? (
-          <Icon name="check" size={13} color={colors.inverse} />
+          <Icon name="check" size={13} color={colors.onSea} strokeWidth={2.5} />
         ) : partly ? (
           <Icon name="minus" size={13} color={colors.content} />
         ) : null}
@@ -411,12 +413,8 @@ const useStyles = themedStyles((colors) => ({
     gap: 12,
     paddingTop: 4,
   },
-  // Cards over the page: a light wash, as the sheets' cards.
-  // Rounded as the Files page's native card.
   card: {
-    borderRadius: 26,
-    borderCurve: "continuous",
-    backgroundColor: withAlpha(colors.content, 0.05),
+    ...trayStyle(colors),
     overflow: "hidden",
   },
   cardDivider: {
@@ -445,20 +443,18 @@ const useStyles = themedStyles((colors) => ({
   },
   sectionTitle: {
     flexShrink: 1,
-    color: colors.muted,
-    fontSize: 13,
+    color: colors.content,
+    fontSize: 15,
     fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
   },
   badge: {
-    minWidth: 24,
+    minWidth: 22,
     height: 20,
     paddingHorizontal: 7,
-    borderRadius: 10,
+    borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.accent,
+    backgroundColor: colors.sea,
   },
   // At zero the count goes grey, as there is nothing in it to call out.
   badgeEmpty: {
@@ -468,7 +464,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.muted,
   },
   badgeLabel: {
-    color: "#ffffff",
+    color: colors.onSea,
     fontSize: 12,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
@@ -485,15 +481,16 @@ const useStyles = themedStyles((colors) => ({
   check: {
     width: LEAD,
     height: LEAD,
-    borderRadius: LEAD / 2,
+    borderRadius: 7,
+    borderCurve: "continuous",
     borderWidth: 1.5,
     borderColor: colors.faint,
     alignItems: "center",
     justifyContent: "center",
   },
   checkOn: {
-    borderColor: colors.inverseSurface,
-    backgroundColor: colors.inverseSurface,
+    borderColor: colors.sea,
+    backgroundColor: colors.sea,
   },
   checkPartly: {
     borderColor: colors.muted,
@@ -515,13 +512,13 @@ const useStyles = themedStyles((colors) => ({
     paddingRight: 12,
   },
   barLabel: {
-    color: colors.content,
+    color: colors.onSea,
     fontSize: 17,
     fontWeight: "600",
   },
   // The cards' margin from the screen edges; the Files card matches it.
   content: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 16,
   },
   // Inset to the text column, as iOS lists inset their separators.
   divider: {
@@ -577,18 +574,18 @@ const useStyles = themedStyles((colors) => ({
   dir: {
     flexShrink: 1,
     color: colors.muted,
-    fontSize: 12,
+    fontFamily: MONO,
+    fontSize: 11.5,
   },
   count: {
-    fontSize: 13,
-    fontWeight: "600",
+    fontFamily: MONO_MEDIUM,
+    fontSize: 12.5,
     fontVariant: ["tabular-nums"],
   },
   status: {
     width: 16,
     textAlign: "right",
-    fontFamily: MONO,
+    fontFamily: MONO_MEDIUM,
     fontSize: 12,
-    fontWeight: "600",
   },
 }));

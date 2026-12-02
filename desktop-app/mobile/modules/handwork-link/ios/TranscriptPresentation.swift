@@ -62,6 +62,8 @@ struct TranscriptSurface {
   let color: UIColor
   let radius: CGFloat
   var border: UIColor? = nil
+  /// The bottom right corner's own radius, where a slip is torn off.
+  var torn: CGFloat? = nil
   var corners: CACornerMask = [
     .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner,
   ]
@@ -85,6 +87,39 @@ struct TranscriptLiveLabel {
   let duration: Double
 }
 
+/// The app's faces, linked by the expo-font plugin; the system's where a build has none.
+enum TranscriptFont {
+  static func sans(_ size: CGFloat, _ weight: UIFont.Weight = .regular, italic: Bool = false)
+    -> UIFont
+  {
+    if italic, weight == .regular, let font = UIFont(name: "Geist-Italic", size: size) {
+      return font
+    }
+    let name =
+      weight == .semibold ? "Geist-SemiBold" : weight == .medium ? "Geist-Medium" : "Geist-Regular"
+    let font = UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: weight)
+    return italic ? slanted(font) : font
+  }
+  static func mono(_ size: CGFloat, _ weight: UIFont.Weight = .regular, italic: Bool = false)
+    -> UIFont
+  {
+    let font =
+      UIFont(
+        name: weight == .regular ? "JetBrainsMono-Regular" : "JetBrainsMono-Medium", size: size)
+      ?? UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+    return italic ? slanted(font) : font
+  }
+  private static func slanted(_ font: UIFont) -> UIFont {
+    if let descriptor = font.fontDescriptor.withSymbolicTraits(
+      font.fontDescriptor.symbolicTraits.union(.traitItalic))
+    {
+      return UIFont(descriptor: descriptor, size: font.pointSize)
+    }
+    let slant = CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)
+    return UIFont(descriptor: font.fontDescriptor.withMatrix(slant), size: font.pointSize)
+  }
+}
+
 enum TranscriptTypography {
   static func runs(
     _ runs: [[String: Any]], style: TranscriptStyle, size: CGFloat, line: CGFloat,
@@ -98,17 +133,12 @@ enum TranscriptTypography {
     for run in runs {
       let code = run["code"] as? Bool == true
       let weight: UIFont.Weight = bold || run["bold"] as? Bool == true ? .semibold : .regular
-      let pointSize = (code ? 15 : size) * style.scale
-      var font =
+      let pointSize = (mono ? size : code ? size * 0.875 : size) * style.scale
+      let italic = run["italic"] as? Bool == true
+      let font =
         mono || code
-        ? UIFont(name: weight == .semibold ? "Menlo-Bold" : "Menlo", size: pointSize)!
-        : UIFont.systemFont(ofSize: pointSize, weight: weight)
-      if run["italic"] as? Bool == true,
-        let descriptor = font.fontDescriptor.withSymbolicTraits(
-          font.fontDescriptor.symbolicTraits.union(.traitItalic))
-      {
-        font = UIFont(descriptor: descriptor, size: pointSize)
-      }
+        ? TranscriptFont.mono(pointSize, weight, italic: italic)
+        : TranscriptFont.sans(pointSize, weight, italic: italic)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
       ]
@@ -201,7 +231,6 @@ final class TranscriptRowModel {
   private(set) var height: CGFloat = 0
   private(set) var cardRect = CGRect.zero
   private(set) var bubbleRadius: CGFloat = 0
-  private(set) var tailRadius: CGFloat = 0
   private(set) var horizontalRect = CGRect.zero
   private(set) var horizontalWidth: CGFloat = 0
   var group: String? { presentation["group"] as? String }
@@ -220,7 +249,7 @@ final class TranscriptRowModel {
         [["text": value]], style: style, size: size, line: line, color: color, bold: bold))
     if medium {
       result.addAttribute(
-        .font, value: UIFont.systemFont(ofSize: size * style.scale, weight: .medium),
+        .font, value: TranscriptFont.sans(size * style.scale, .medium),
         range: NSRange(location: 0, length: result.length))
     }
     return result
@@ -261,7 +290,7 @@ final class TranscriptRowModel {
       let compact = action["compact"] as? Bool == true
       let y: CGFloat = compact ? 4 : 6
       let emoji = !style.agent.isEmpty && action["emojiOnly"] as? Bool == true
-      let maxWidth = max(1, style.width - 76 - (emoji ? 0 : 28))
+      let maxWidth = max(1, style.width - 76 - (emoji ? 0 : 32))
       let body = string(
         emoji ? plain.trimmingCharacters(in: .whitespacesAndNewlines) : plain,
         size: emoji ? 56 : 16, line: emoji ? 64 : 23, color: contentColor)
@@ -281,9 +310,9 @@ final class TranscriptRowModel {
       let moreSize = TranscriptTypography.measure(more, width: maxWidth, line: style.line(16))
       let textWidth = max(
         measured.width, attachments > 0 ? labelSize.width : 0, userExpandable ? moreSize.width : 0)
-      let inset: CGFloat = emoji ? 0 : 14
-      let x = style.width - 20 - textWidth - (emoji ? 0 : 14)
-      var cursor = y + (emoji ? 0 : 9)
+      let inset: CGFloat = emoji ? 0 : 16
+      let x = style.width - 20 - textWidth - (emoji ? 0 : 16)
+      var cursor = y + (emoji ? 0 : 10)
       if attachments > 0 && !emoji {
         add(label, x: x, y: cursor, width: textWidth, height: labelSize.height)
         cursor += labelSize.height + 4
@@ -305,14 +334,13 @@ final class TranscriptRowModel {
             label: userExpanded ? "Show less" : "Show more"))
         cursor += moreSize.height
       }
-      cursor += emoji ? 0 : 9
+      cursor += emoji ? 0 : 10
       cardRect = CGRect(x: x - inset, y: y, width: textWidth + inset * 2, height: cursor - y)
-      bubbleRadius = measured.height <= line + 0.5 && attachments == 0 ? 21 : 14
+      bubbleRadius = 20
       if !emoji {
         surfaces.append(
           TranscriptSurface(
-            rect: cardRect, color: UIColor.transcriptHex(style.bubble), radius: bubbleRadius))
-        if !style.agent.isEmpty && !compact { tailRadius = bubbleRadius == 21 ? 18 : 14 }
+            rect: cardRect, color: UIColor.transcriptHex(style.bubble), radius: bubbleRadius, torn: 6))
       }
       if let reaction = action["reaction"] as? String {
         let value = string(reaction, size: 11, line: 14, color: contentColor)
@@ -387,7 +415,7 @@ final class TranscriptRowModel {
           liveLabel = TranscriptLiveLabel(
             rect: CGRect(
               x: rect.maxX + 17, y: 6, width: max(1, style.width - rect.maxX - 37), height: style.line(20)),
-            text: action["label"] as? String ?? "Thinking…", font: .systemFont(ofSize: 14 * s),
+            text: action["label"] as? String ?? "Thinking…", font: TranscriptFont.sans(14 * s),
             color: contentColor.withAlphaComponent(0.5), shimmer: true, duration: 1.6)
         }
         height = rect.maxY + 4
@@ -402,7 +430,7 @@ final class TranscriptRowModel {
         }
         liveLabel = TranscriptLiveLabel(
           rect: CGRect(x: x, y: 4, width: max(1, style.width - x - 20), height: style.line(24)),
-          text: TranscriptTypography.working(action), font: .systemFont(ofSize: 16 * s),
+          text: TranscriptTypography.working(action), font: TranscriptFont.sans(16 * s),
           color: contentColor.withAlphaComponent(0.5), shimmer: live, duration: 1)
         height = 8 + style.line(24)
         if action["expandable"] as? Bool == true {
@@ -431,7 +459,7 @@ final class TranscriptRowModel {
       if !step && action["live"] as? Bool == true {
         liveLabel = TranscriptLiveLabel(
           rect: CGRect(x: x, y: top + 4, width: style.width - x - 20, height: textHeight),
-          text: plain, font: .systemFont(ofSize: 16 * s), color: color, shimmer: true, duration: 1.6
+          text: plain, font: TranscriptFont.sans(16 * s), color: color, shimmer: true, duration: 1.6
         )
       } else {
         add(

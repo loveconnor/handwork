@@ -21,6 +21,7 @@
     "desktop:dev": "node scripts/build-genui-prompt.mjs && node scripts/desktop-dev.mjs",
     "desktop:build": "node --max-old-space-size=4096 scripts/desktop-build.mjs",
     "desktop:icons": "node scripts/build-desktop-icons.mjs",
+    "mobile:icons": "node scripts/build-mobile-icons.mjs && node scripts/build-mobile-cloth.mjs",
     "desktop:voice": "node scripts/desktop-voice.mjs",
     "desktop:package": "node --max-old-space-size=4096 scripts/desktop-package.mjs",
     "desktop:package:win": "node scripts/desktop-package.mjs win32 x64",

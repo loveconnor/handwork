@@ -27,7 +27,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { themedStyles, useScheme, withAlpha } from "./theme";
+import { isPale, OnSurface, themedStyles, useColors, useScheme, withAlpha } from "./theme";
 
 // Bouncy iOS-style press spring.
 const SPRING = { damping: 15, stiffness: 100, mass: 0.8 };
@@ -172,7 +172,11 @@ export function LiquidView({
   }));
   const interactive = !!onPress && !disabled;
   const presence = use(GlassPresence);
-  const scheme = useScheme();
+  const pageScheme = useScheme();
+  const on = use(OnSurface);
+  const { sea } = useColors("page");
+  // Glass over the cloth goes with the cloth, not the page.
+  const scheme = on === "page" ? pageScheme : on === "sea" && isPale(sea) ? "light" : "dark";
   const blurTarget = use(GlassBlurTarget);
   const androidBlur = Platform.OS === "android" && !!blurTarget;
 
@@ -195,6 +199,7 @@ export function LiquidView({
           : "regular"
       }
       isInteractive={interactive}
+      colorScheme={scheme}
       tintColor={tintColor}
       style={surface}
     >

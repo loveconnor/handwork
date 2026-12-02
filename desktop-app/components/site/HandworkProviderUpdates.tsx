@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from 'react';
 import { Check, LoaderCircle, X } from 'honestui/icons';
-import { Button } from '@/components/ui/button';
 import type { DesktopAPI, ProviderUpdate } from '@/lib/desktop-api';
 import { ProviderLogo } from './ProviderLogo';
 
@@ -44,35 +43,35 @@ export function HandworkProviderUpdates({ api, providers, ready }: { api?: Deskt
     }
   };
 
-  return <section className="handwork-provider-updates" role="status" aria-label="Provider updates">
-    <header>
-      <span>{updates.length === 1 ? 'Update available' : 'Updates available'}</span>
-      {pending.length > 1 && <Button size="sm" variant="ghost" className="handwork-provider-updates-all" onClick={() => start(pending)}>Update all</Button>}
-      <Button size="icon-sm" variant="ghost" className="handwork-provider-updates-close" aria-label="Dismiss provider updates" title="Dismiss until next launch" disabled={busy} onClick={() => setDismissed(true)}><X aria-hidden width={14} height={14} /></Button>
-    </header>
-    <div className="handwork-provider-update-rows">{updates.map(update => {
+  return <section className="handwork-upd" data-many={updates.length > 1 || undefined} role="status" aria-label="Provider updates">
+    {updates.length > 1 && <header>
+      <span>{updates.length} updates</span>
+      {pending.length > 1 && <button type="button" className="handwork-upd-all" onClick={() => start(pending)}>Update all</button>}
+    </header>}
+    <div className="handwork-upd-rows">{updates.map(update => {
       const row = stateOf(update.provider);
-      // One fixed column for every action, so the buttons share a width and edge.
-      return <article key={update.provider} className="handwork-provider-update-row" data-state={row.status}>
-        <span className="handwork-provider-update-mark" aria-hidden><ProviderLogo provider={update.provider} size={15} /></span>
-        <div className="handwork-provider-update-text">
-          <span className="handwork-provider-update-name">{update.name}</span>
+      return <article key={update.provider} className="handwork-upd-row" data-state={row.status}>
+        <ProviderLogo provider={update.provider} size={18} />
+        <div className="handwork-upd-text">
+          <span className="handwork-upd-name">{update.name}</span>
           {row.status === 'updated'
-            ? <span className="handwork-provider-update-meta" data-tone="done">{row.opened ? 'Download page opened' : `Now on ${row.version}`}</span>
+            ? <span className="handwork-upd-meta">{row.opened ? 'Download page opened' : <>Now on <b>{row.version}</b></>}</span>
             : row.status === 'failed'
-              ? <span className="handwork-provider-update-meta" data-tone="error" role="alert" title={row.error}>{row.error}</span>
-              : update.installed
-                ? <span className="handwork-provider-update-meta"><span>{update.installed}</span><span aria-label="to">→</span><span className="handwork-provider-update-latest">{update.latest}</span></span>
-                : <span className="handwork-provider-update-meta" data-tone="warning" title={`This installation stopped running. Reinstall ${update.latest} to fix it.`}>Not running</span>}
+              ? <span className="handwork-upd-meta" data-tone="error" role="alert" title={row.error}>{row.error}</span>
+              : row.status === 'updating'
+                ? <span className="handwork-upd-meta">{update.action === 'reinstall' ? 'Reinstalling' : 'Updating to'} <b>{update.latest}</b></span>
+                : update.installed
+                  ? <span className="handwork-upd-meta" title={`${update.installed} to ${update.latest}`}><span>{update.installed}</span><i aria-label="to">→</i><b>{update.latest}</b></span>
+                  : <span className="handwork-upd-meta" data-tone="warning" title={`This installation stopped running. Reinstall ${update.latest} to fix it.`}>Not running</span>}
         </div>
         {row.status === 'updated'
-          ? <span className="handwork-provider-update-action handwork-provider-update-check" aria-hidden><Check width={15} height={15} /></span>
-          : <Button size="sm" variant="outline" className="handwork-provider-update-action" disabled={row.status === 'updating'} onClick={() => start([update])}>
-            {row.status === 'updating' ? <LoaderCircle aria-label={update.action === 'reinstall' ? 'Reinstalling' : 'Updating'} width={14} height={14} className="motion-safe:animate-spin" />
-              : row.status === 'failed' ? 'Retry' : update.action === 'reinstall' ? 'Reinstall' : update.action === 'download' ? 'Download' : 'Update'}
-          </Button>}
+          ? <span className="handwork-upd-done" aria-hidden><Check width={15} height={15} /></span>
+          : row.status === 'updating'
+            ? <LoaderCircle className="handwork-upd-spin motion-safe:animate-spin" aria-label={update.action === 'reinstall' ? 'Reinstalling' : 'Updating'} width={16} height={16} />
+            : <button type="button" className="handwork-upd-action" onClick={() => start([update])}>{row.status === 'failed' ? 'Retry' : update.action === 'reinstall' ? 'Reinstall' : update.action === 'download' ? 'Download' : 'Update'}</button>}
       </article>;
     })}</div>
-    {anyUpdated && <footer>Handwork uses the new versions from your next message.</footer>}
+    {anyUpdated && <footer>Used from your next message.</footer>}
+    <button type="button" className="handwork-upd-close" aria-label="Dismiss provider updates" title="Dismiss until next launch" disabled={busy} onClick={() => setDismissed(true)}><X aria-hidden width={11} height={11} /></button>
   </section>;
 }

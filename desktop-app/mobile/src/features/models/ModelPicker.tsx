@@ -2,12 +2,11 @@ import { Host, Slider } from "@expo/ui/swift-ui";
 import { accessibilityLabel, tint } from "@expo/ui/swift-ui/modifiers";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Fragment, useState } from "react";
+import { use, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from "react-native";
@@ -18,7 +17,8 @@ import { useDefaultModel } from "@/features/settings/defaultModel";
 import { projectForRoute } from "@/features/workspace/routing";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { Icon, type IconName } from "@/ui/Icon";
-import { withAlpha, themedStyles, useColors } from "@/ui/theme";
+import { Key, LitRow, SectionHeading, Stitches, Toggle, Tray } from "@/ui/Tray";
+import { OnSurface, themedStyles, useColors } from "@/ui/theme";
 
 import {
   effortSetting,
@@ -28,6 +28,7 @@ import {
   withModel,
 } from "./modelChoice";
 import { ACCESS_MODES } from "./access";
+import { AccessRow, FULL_ACCESS } from "./AccessRow";
 import { useSessionChoice } from "./sessionChoice";
 import type { CatalogModel, ModelPick, RuntimeMode } from "./types";
 import { useModelCatalog } from "./useModelCatalog";
@@ -303,7 +304,7 @@ export function ModelList({
       <View style={styles.body}>
         {!searching && providerAccounts.length > 0 ? (
           <View style={styles.block}>
-            <Text style={[styles.heading, styles.cardHeading]}>Account</Text>
+            <SectionHeading first>Account</SectionHeading>
             <AccountPicker
               key={choice.harness}
               accounts={providerAccounts}
@@ -316,9 +317,7 @@ export function ModelList({
         ) : null}
         {searching || options.length === 0 ? null : (
           <View style={styles.block}>
-            <Text style={[styles.heading, styles.cardHeading]}>
-              Selected provider
-            </Text>
+            <SectionHeading first>Working with</SectionHeading>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Options for ${model?.name ?? choice.model}: ${summary}`}
@@ -331,15 +330,17 @@ export function ModelList({
                 pressed && styles.pressed,
               ]}
             >
-              <ProviderLogo harness={choice.harness} size={20} />
+              <View style={styles.currentKey}>
+                <ProviderLogo harness={choice.harness} size={21} color={colors.onInk} />
+              </View>
               <View style={styles.rowText}>
                 <Text style={styles.currentName} numberOfLines={1}>
                   {model?.name ?? choice.model}
                 </Text>
                 <Text
                   style={[
-                    styles.rowHint,
-                    fullAccess && { color: colors.caution },
+                    styles.currentHint,
+                    fullAccess && { color: "#ffb057" },
                   ]}
                   numberOfLines={1}
                 >
@@ -347,7 +348,7 @@ export function ModelList({
                 </Text>
               </View>
               <Text style={styles.optionsLabel}>Options</Text>
-              <Icon name="chevronRight" size={14} color={colors.muted} />
+              <Icon name="chevronRight" size={14} color={colors.onInkMuted} />
             </Pressable>
           </View>
         )}
@@ -355,21 +356,11 @@ export function ModelList({
         {sections.length === 0 ? (
           <Text style={[styles.muted, styles.empty]}>No matching models.</Text>
         ) : null}
-        <View>
-          {sections.map((section, sectionIndex) => {
+        <View style={styles.sections}>
+          {sections.map((section) => {
             const open = isOpen(section.id);
             return (
-              <Fragment key={section.id}>
-                {/* Folded sections are split by a line; an open one is a
-                    card, which stands apart by itself. */}
-                {sectionIndex > 0 &&
-                !open &&
-                !isOpen(sections[sectionIndex - 1].id) ? (
-                  <View style={styles.providerDivider} />
-                ) : null}
-                <View
-                  style={[styles.providerBlock, open && styles.providerCard]}
-                >
+                <Tray key={section.id}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ expanded: open }}
@@ -377,7 +368,7 @@ export function ModelList({
                     onPress={() => toggle(section.id)}
                     style={styles.providerRow}
                   >
-                    <ProviderLogo harness={section.id} size={18} />
+                    <Key icon={<ProviderLogo harness={section.id} size={18} color={colors.content} />} />
                     <Text style={styles.providerLabel}>{section.label}</Text>
                     {/* Folded, a section says how much it holds. */}
                     {open ? null : (
@@ -397,78 +388,72 @@ export function ModelList({
                     )}
                   </Pressable>
                   {open ? (
-                    <View>
-                      <View style={styles.divider} />
+                    <View style={styles.models}>
                       {section.models.length === 0 ? (
                         <Text style={[styles.muted, styles.groupEmpty]}>
                           No models from this provider yet.
                         </Text>
                       ) : (
-                        section.models.map((entry, index) => {
-                          const selected = entry.id === choice.model;
-                          return (
-                            <Fragment key={entry.id}>
-                              {index > 0 ? (
-                                <View style={styles.divider} />
-                              ) : null}
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityState={{ selected }}
-                                onPress={() => pick(entry)}
-                                style={({ pressed }) => [
-                                  styles.row,
-                                  pressed && styles.pressed,
-                                ]}
-                              >
-                                <View style={styles.rowText}>
-                                  <View style={styles.rowTitle}>
-                                    <Text
-                                      style={[
-                                        styles.rowLabel,
-                                        selected && styles.rowLabelSelected,
-                                      ]}
-                                      numberOfLines={1}
-                                    >
-                                      {entry.name}
-                                    </Text>
-                                    {entry.id === defaultModel?.pick.model ? (
-                                      <View style={styles.badge}>
-                                        <Text style={styles.badgeLabel}>
-                                          Default
-                                        </Text>
-                                      </View>
-                                    ) : null}
-                                  </View>
-                                  {entry.provider ? (
-                                    <Text
-                                      style={styles.rowHint}
-                                      numberOfLines={1}
-                                    >
-                                      {entry.provider}
-                                    </Text>
-                                  ) : null}
-                                </View>
-                                {selected ? (
-                                  <Icon
-                                    name="check"
-                                    size={18}
-                                    color={colors.accent}
-                                  />
-                                ) : null}
-                              </Pressable>
-                            </Fragment>
-                          );
-                        })
+                        section.models.map((entry) => (
+                          <LitRow
+                            key={entry.id}
+                            lit={entry.id === choice.model}
+                            onPress={() => pick(entry)}
+                          >
+                            <ModelRow
+                              entry={entry}
+                              byDefault={entry.id === defaultModel?.pick.model}
+                            />
+                          </LitRow>
+                        ))
                       )}
                     </View>
                   ) : null}
-                </View>
-              </Fragment>
+                </Tray>
             );
           })}
         </View>
       </View>
     </SettingsPage>
+  );
+}
+
+/** Drawn inside the row, so it takes the colours of what it is on. */
+function ModelRow({ entry, byDefault }: { entry: CatalogModel; byDefault: boolean }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.rowText, styles.bare]}>
+      <View style={styles.rowTitle}>
+        <Text style={styles.rowLabel} numberOfLines={1}>
+          {entry.name}
+        </Text>
+        {byDefault ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeLabel}>Default</Text>
+          </View>
+        ) : null}
+      </View>
+      {entry.provider ? (
+        <Text style={styles.rowHint} numberOfLines={1}>
+          {entry.provider}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ChoiceRow({ entry }: { entry: Option["choices"][number] }) {
+  const colors = useColors();
+  const styles = useStyles();
+  const tone = entry.warm && use(OnSurface) !== "sea" ? colors.caution : colors.content;
+  return (
+    <>
+      {entry.icon ? <Key icon={entry.icon} color={tone} /> : null}
+      <View style={[styles.rowText, !entry.icon && styles.bare]}>
+        <Text style={[styles.rowLabel, { color: tone }]}>{entry.label}</Text>
+        {entry.hint ? <Text style={styles.rowHint}>{entry.hint}</Text> : null}
+      </View>
+    </>
   );
 }
 
@@ -480,7 +465,6 @@ export function ModelOptions({
   projectId: string | undefined;
   sessionId: string | undefined;
 }) {
-  const colors = useColors();
   const styles = useStyles();
   const { options } = useModelPicker(projectId, sessionId);
   return (
@@ -488,7 +472,7 @@ export function ModelOptions({
       <View style={styles.body}>
         {options.map((option) =>
           option.control === "slider" ? (
-            <View key={option.id} style={[styles.card, styles.control]}>
+            <Tray key={option.id} style={styles.control}>
               <EffortControl
                 label={option.label}
                 options={option.choices}
@@ -498,75 +482,54 @@ export function ModelOptions({
               {option.description ? (
                 <Text style={styles.rowHint}>{option.description}</Text>
               ) : null}
-            </View>
+            </Tray>
           ) : option.control === "switch" ? (
-            <View key={option.id} style={[styles.card, styles.control]}>
+            <Tray key={option.id} style={styles.control}>
               <View style={styles.toggleRow}>
-                <Icon name="automation" size={18} color={colors.content} />
+                <Key icon="automation" />
                 <View style={styles.rowText}>
                   <Text style={styles.rowLabel}>{option.label}</Text>
                   <Text style={styles.rowHint}>{option.choices[1]?.hint}</Text>
                 </View>
-                <Switch
+                <Toggle
+                  label={option.label}
                   value={option.value === option.choices[1]?.value}
-                  onValueChange={(on) =>
+                  onChange={(on) =>
                     option.onPick(option.choices[on ? 1 : 0].value)
                   }
-                  trackColor={{ true: colors.accent }}
                 />
               </View>
-            </View>
+            </Tray>
           ) : (
             <View key={option.id} style={styles.block}>
-              <Text style={styles.heading}>{option.label}</Text>
+              <SectionHeading first>{option.label}</SectionHeading>
               {option.description ? (
                 <Text style={styles.pageNote}>{option.description}</Text>
               ) : null}
-              <View style={styles.card}>
-                {option.choices.map((entry, index) => {
+              <Tray>
+                {option.choices.map((entry) => {
                   const selected = entry.value === option.value;
-                  const tone = entry.warm ? colors.caution : colors.content;
+                  const mode =
+                    option.id === "access"
+                      ? ACCESS_MODES.find((candidate) => candidate.id === entry.value)
+                      : undefined;
                   return (
-                    <Fragment key={entry.value}>
-                      {index > 0 ? <View style={styles.divider} /> : null}
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        onPress={() => {
-                          if (selected) return;
-                          void Haptics.selectionAsync();
-                          option.onPick(entry.value);
-                        }}
-                        style={({ pressed }) => [
-                          styles.row,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        {entry.icon ? (
-                          <Icon name={entry.icon} size={18} color={tone} />
-                        ) : null}
-                        <View style={styles.rowText}>
-                          <Text
-                            style={[
-                              styles.rowLabel,
-                              { color: tone },
-                              selected && styles.rowLabelSelected,
-                            ]}
-                          >
-                            {entry.label}
-                          </Text>
-                          {entry.hint ? (
-                            <Text style={styles.rowHint}>{entry.hint}</Text>
-                          ) : null}
-                        </View>
-                        {selected ? (
-                          <Icon name="check" size={18} color={colors.accent} />
-                        ) : null}
-                      </Pressable>
-                    </Fragment>
+                    <LitRow
+                      key={entry.value}
+                      lit={selected}
+                      color={mode?.id === "full-access" ? FULL_ACCESS : undefined}
+                      onPress={() => {
+                        if (selected) return;
+                        void Haptics.selectionAsync();
+                        option.onPick(entry.value);
+                      }}
+                      style={mode && styles.access}
+                    >
+                      {mode ? <AccessRow mode={mode} /> : <ChoiceRow entry={entry} />}
+                    </LitRow>
                   );
                 })}
-              </View>
+              </Tray>
             </View>
           ),
         )}
@@ -598,9 +561,16 @@ export function EffortControl({
     <View style={styles.effort}>
       <View style={styles.effortHeader}>
         <Text style={styles.rowLabel}>{label}</Text>
-        <Text style={[styles.effortValue, hot && { color: colors.caution }]}>
-          {options[index]?.label}
-        </Text>
+        <View style={styles.effortReading}>
+          <Text style={[styles.effortValue, hot && { color: colors.caution }]}>
+            {options[index]?.label}
+          </Text>
+          <Stitches
+            filled={index + 1}
+            total={options.length}
+            color={hot ? colors.caution : undefined}
+          />
+        </View>
       </View>
       {/* The native slider, so a drag along it is not taken by the scroll. */}
       <Host style={styles.effortSlider}>
@@ -616,7 +586,7 @@ export function EffortControl({
             onChange(option.value);
           }}
           modifiers={[
-            tint(hot ? colors.caution : colors.accent),
+            tint(hot ? colors.caution : colors.sea),
             accessibilityLabel(label),
           ]}
         />
@@ -633,31 +603,49 @@ const useStyles = themedStyles((colors) => ({
   body: {
     gap: 20,
   },
-  block: {
-    gap: 8,
+  block: {},
+  sections: {
+    gap: 12,
   },
-  heading: {
-    color: colors.muted,
-    fontSize: 13,
-    fontWeight: "600",
-    paddingHorizontal: 4,
+  models: {
+    gap: 2,
   },
-  cardHeading: {
-    paddingHorizontal: 12,
+  bare: {
+    marginLeft: 5,
   },
+  access: {
+    alignItems: "flex-start",
+    paddingVertical: 11,
+  },
+  // What the session runs with: an ink card, as the composer is.
   optionsButton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 12,
+    gap: 13,
+    minHeight: 72,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 18,
+    borderRadius: 20,
     borderCurve: "continuous",
-    backgroundColor: withAlpha(colors.content, 0.07),
+    backgroundColor: colors.ink,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.inkEdge,
+  },
+  currentKey: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 13,
+    borderCurve: "continuous",
+    backgroundColor: colors.inkFill,
+  },
+  currentHint: {
+    color: colors.onInkMuted,
+    fontSize: 13,
   },
   optionsLabel: {
-    color: colors.muted,
+    color: colors.onInkMuted,
     fontSize: 15,
   },
   pageNote: {
@@ -665,37 +653,22 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 14,
     paddingHorizontal: 4,
   },
-  // A section is always laid out as a card, only drawn when open, so its
-  // heading stays put as it opens and the models join it in one card.
-  providerBlock: {
-    marginVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 18,
-    borderCurve: "continuous",
-  },
-  providerCard: {
-    backgroundColor: withAlpha(colors.content, 0.07),
-  },
-  providerDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: 12,
-    backgroundColor: colors.stroke,
-  },
   currentName: {
-    color: colors.content,
+    color: colors.onInk,
     fontSize: 17,
     fontWeight: "600",
   },
   providerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 12,
     minHeight: 52,
-    paddingHorizontal: 4,
+    paddingLeft: 9,
+    paddingRight: 11,
   },
   providerLabel: {
     color: colors.content,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "600",
   },
   providerCount: {
@@ -715,35 +688,23 @@ const useStyles = themedStyles((colors) => ({
   },
   // Lined up with the headings above, as the rows are.
   groupEmpty: {
-    paddingHorizontal: 4,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 52,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
   },
   rowTitle: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  rowLabelSelected: {
-    fontWeight: "600",
-  },
   badge: {
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
-    backgroundColor: withAlpha(colors.accent, 0.16),
+    backgroundColor: colors.selection,
   },
   badgeLabel: {
-    color: colors.accent,
+    color: colors.muted,
     fontSize: 12,
-    fontWeight: "600",
   },
   pressed: {
     opacity: 0.5,
@@ -755,23 +716,11 @@ const useStyles = themedStyles((colors) => ({
   rowLabel: {
     color: colors.content,
     fontSize: 16,
+    fontWeight: "500",
   },
   rowHint: {
     color: colors.muted,
     fontSize: 13,
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: 4,
-    backgroundColor: colors.stroke,
-  },
-  // The options screen's controls and choices, each in a card as the open
-  // providers are, its rows inset by its padding and their own.
-  card: {
-    paddingHorizontal: 12,
-    borderRadius: 18,
-    borderCurve: "continuous",
-    backgroundColor: withAlpha(colors.content, 0.07),
   },
   // A card holding a control rather than rows.
   control: {
@@ -791,6 +740,11 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  effortReading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   effortSlider: {
     height: 44,

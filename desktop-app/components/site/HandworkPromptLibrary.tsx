@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { BookText, Plus, Search, Pencil, Trash2, CornerDownLeft, GitPullRequest, CalendarDays, Lightbulb } from 'honestui/icons';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter } from '@/components/ui/dialog';
+import { HandworkDialogCloth } from './HandworkDialogCloth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -83,7 +84,7 @@ export function HandworkPromptLibrary({ open, onOpenChange, api, prompts, onProm
   let lastFolder: string | undefined;
   return <Dialog open={open} onOpenChange={value => { if (!saving) onOpenChange(value); }}>
     <DialogContent className="handwork-settings handwork-settings-v2 handwork-prompts" data-empty={empty && !draft ? '' : undefined} showCloseButton={!saving} finalFocus={() => document.querySelector<HTMLElement>('.handwork-prompt-fill :is(input, textarea)') ?? composerInput()}>
-      <DialogHeader><DialogTitle>Saved prompts</DialogTitle><DialogDescription>Reuse prompts you write often. Type <kbd>/</kbd> in the composer to insert one.</DialogDescription></DialogHeader>
+      <DialogHeader><HandworkDialogCloth fit /><DialogTitle>Saved prompts</DialogTitle><DialogDescription>Reuse prompts you write often. Type <kbd>/</kbd> in the composer to insert one.</DialogDescription></DialogHeader>
       <div className="handwork-settings-layout">
         {!empty && <div className="handwork-prompt-sidebar">
           {prompts.length > 0 && <div className="handwork-prompt-search">
@@ -162,7 +163,7 @@ export function PromptFillDialog({ prompt, onCancel, onInsert }: { prompt?: Save
   const insert = () => { if (prompt) onInsert(fillPrompt(prompt.text, values)); };
   return <Dialog open={!!prompt} onOpenChange={open => { if (!open) onCancel(); }}>
     <DialogContent className="handwork-chat-dialog handwork-prompt-fill" finalFocus={composerInput}>
-      <DialogHeader><DialogTitle>{prompt?.title}</DialogTitle><DialogDescription>Fill in the details, then insert the prompt into your message. Anything left empty stays as a placeholder you can edit.</DialogDescription></DialogHeader>
+      <DialogHeader><HandworkDialogCloth /><DialogTitle>{prompt?.title}</DialogTitle><DialogDescription>Fill in the details, then insert the prompt into your message. Anything left empty stays as a placeholder you can edit.</DialogDescription></DialogHeader>
       {/* ⌘/Ctrl+Enter inserts from any field; plain Enter keeps adding lines in longer answers. */}
       <DialogBody className="handwork-prompt-fill-fields" onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); insert(); } }}>
         {prompt && <Suspense fallback={formFallback}><PromptForm key={prompt.id} names={names} onChange={setValues} autoFocus /></Suspense>}
