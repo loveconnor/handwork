@@ -878,7 +878,13 @@ body { font-feature-settings: "ss01" 0, "cv11" 1; text-rendering: optimizeLegibi
 /* The two ends of a changed-file row: its name and its counts. Actions wait on top. */
 .handwork-app .handwork-transcript .handwork-response-file-row { position: relative; }
 .handwork-app .handwork-transcript .handwork-response-file-open { padding-inline-end: 12px; min-height: 42px; }
-.handwork-app .handwork-transcript .handwork-response-file-actions { position: absolute; right: 36px; padding: 0; background: var(--hw-panel); border-radius: 8px; box-shadow: -12px 0 10px var(--hw-panel); }
+.handwork-app .handwork-transcript .handwork-response-file-actions { position: absolute; right: 34px; gap: 2px; padding: 0; background: none; box-shadow: none; transform: translateX(4px); transition: opacity 140ms ease, transform 180ms var(--ease-out); }
+.handwork-app .handwork-transcript .handwork-response-file-row:is(:hover, :focus-within) .handwork-response-file-actions { transform: none; }
+/* The counts step aside for the actions, rather than sitting under them. */
+.handwork-app .handwork-transcript .handwork-response-file-counts { transition: opacity 120ms ease; }
+.handwork-app .handwork-transcript .handwork-response-file-row:is(:hover, :focus-within) .handwork-response-file-counts { opacity: 0; }
+.handwork-app .handwork-transcript .handwork-response-file-actions button { width: 28px; height: 28px; border-radius: 8px; }
+@media (hover: none) { .handwork-app .handwork-transcript .handwork-response-file-actions { position: static; transform: none; } .handwork-app .handwork-transcript .handwork-response-file-row .handwork-response-file-counts { opacity: 1; } }
 .handwork-app .handwork-transcript .handwork-response-files { border-radius: 14px; }
 
 .handwork-app [data-slot="markdown-task-mark"] { width: 16px; height: 16px; border: 0; border-radius: 5px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hui-color-foreground-base-primary) 22%, transparent); vertical-align: -3px; }
@@ -1981,3 +1987,26 @@ details:not([open]) > .handwork-activity-ask > .handwork-activity-chevron { tran
   width: 36px; height: 36px; pointer-events: none; -webkit-app-region: no-drag; app-region: no-drag;
   transition: left var(--sidebar-motion-duration, 320ms) var(--handwork-sidebar-ease);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Working: a small loom weaving a record of the steps as they happen          */
+/* -------------------------------------------------------------------------- */
+
+.handwork-loom { --loom-warp: color-mix(in srgb, var(--hui-color-foreground-base-primary) 14%, transparent); --loom-light: #fff; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 4px 0; }
+:root[data-theme="light"] .handwork-loom { --loom-light: #17171a; }
+.handwork-loom-cloth { flex-shrink: 0; border-radius: 6px; animation: loom-in 500ms var(--ease-spring) both; }
+.handwork-loom-words { display: grid; gap: 3px; min-width: 0; }
+.handwork-loom-doing {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--handwork-ui-font-size, 14px) + 1px); font-weight: 500; letter-spacing: -0.014em;
+  /* A thread of light runs along the words while the loom does. */
+  background: linear-gradient(90deg, var(--hui-color-foreground-base-secondary) 0%, var(--hui-color-foreground-base-secondary) 40%, var(--hui-color-foreground-base-primary) 50%, var(--hui-color-foreground-base-secondary) 60%, var(--hui-color-foreground-base-secondary) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: loom-shimmer 2.4s linear infinite, loom-word 420ms var(--ease-out) both;
+}
+.handwork-loom-meta { font: 11.5px/1 var(--mono); letter-spacing: -0.01em; color: var(--hui-color-foreground-base-tertiary); font-variant-numeric: tabular-nums; }
+.handwork-loom[data-waiting] .handwork-loom-doing { animation: loom-word 420ms var(--ease-out) both; background: none; color: var(--hw-warning); }
+@keyframes loom-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes loom-word { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } }
+@keyframes loom-in { from { opacity: 0; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .handwork-loom-doing, .handwork-loom-cloth { animation: none; } .handwork-loom-doing { background: none; color: var(--hui-color-foreground-base-secondary); } }
+@media (forced-colors: active) { .handwork-loom-doing { background: none; color: CanvasText; } }

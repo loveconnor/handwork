@@ -19,6 +19,53 @@ for (const command of ['node', 'npm', 'zig', 'git', 'handwork']) {
   assert.notEqual(found.status, 0, `${command} must not be available to the app`);
 }
 
+async function waitFor(probe, message) {
+  const deadline = Date.now() + 30000;
+  do {
+    const result = await probe();
+    if (result) return result;
+    await pause(200);
+  } while (Date.now() < deadline);
+  throw new Error(typeof message === 'function' ? message() : message);
+}
+
+function clickWhenReady(cdp, expression, message) {
+  return waitFor(() => cdp.evaluate(`(() => {
+    const button = ${expression};
+    if (!button || button.disabled || !button.checkVisibility({ visibilityProperty: true })) return false;
+    button.click();
+    return true;
+  })()`), message);
+}
+
+function focusInput(cdp, selector, message) {
+  return waitFor(() => cdp.evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input || input.disabled || input.readOnly) return false;
+    input.focus();
+    return document.activeElement === input;
+  })()`), message);
+}
+
+const settingsNav = 'nav[aria-label="Settings sections"]';
+const openaiRow = `[...document.querySelectorAll('.handwork-provider-list li')].find(row => row.querySelector('strong')?.textContent.trim() === 'OpenAI')`;
+const composer = '.handwork-composer textarea[aria-label="Prompt"]';
+
+async function openModelSettings(cdp) {
+  await waitFor(() => cdp.evaluate(`(() => {
+    const welcome = document.querySelector('[role="dialog"][aria-label="Welcome to Handwork"]');
+    if (welcome) {
+      // The optional tour isn't part of the Settings provider setup check.
+      [...welcome.querySelectorAll('button')].find(button => ['Begin', 'Skip setup'].includes(button.textContent.trim()))?.click();
+      return false;
+    }
+    if (document.querySelector('${settingsNav}')) return true;
+    document.querySelector('button[aria-label="Settings"]')?.click();
+    return false;
+  })()`), 'Settings did not open');
+  await clickWhenReady(cdp, `[...document.querySelectorAll('${settingsNav} button')].find(button => button.textContent.trim().startsWith('Models'))`, 'Models section is unavailable');
+}
+
 async function check(name, action) {
   try { const details = await action(); results.push({ name, passed: true, details }); console.log(`PASS ${name}: ${JSON.stringify(details)}`); }
   catch (error) { results.push({ name, passed: false, error: error.message }); console.error(`FAIL ${name}: ${error.message}`); }
@@ -75,28 +122,34 @@ async function launch(name, extraEnv, action) {
 await check('first launch without developer tools or existing credentials', () => launch('first-launch', {}, async cdp => {
   const info = await cdp.evaluate('window.handwork.settingsInfo()');
   assert.notEqual(info.engineVersion, 'Unavailable', 'Bundled engine cannot start');
-  await pause(2000);
-  const providers = await cdp.evaluate('window.handwork.listProviders()');
-  assert.ok(Array.isArray(providers?.providers) && providers.providers.length, 'New users need to see provider sign-in choices');
-  await cdp.evaluate(`document.querySelector('button[aria-label="Settings"]')?.click(); [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Settings')?.click(); true`);
-  await pause(500);
-  await cdp.evaluate(`[...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find(button => button.textContent.includes('Models'))?.click(); true`);
-  await pause(1000);
-  assert.ok(await cdp.evaluate(`[...document.querySelectorAll('.handwork-provider-list button')].some(button => button.textContent.trim() === 'Sign in' && !button.disabled)`), 'In-app browser sign-in must be available before a chat exists');
+  await openModelSettings(cdp);
+  await waitFor(() => cdp.evaluate(`[...document.querySelectorAll('.handwork-provider-list button')].some(button => button.textContent.trim() === 'Sign in' && !button.disabled)`), 'In-app browser sign-in must be available before a chat exists');
   return info;
 }));
-let requests = 0;
+const prompt = 'Reply with the fixture greeting.';
+const greeting = 'windows-desktop-smoke-ok';
+const routes = new Set();
+let promptRequests = 0;
 const fixture = createServer(async (request, response) => {
-  for await (const chunk of request) { /* Drain request body. */ }
-  if (request.url.includes('models')) {
+  const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
+  routes.add(`${request.method} ${pathname}`);
+  let body = '';
+  request.setEncoding('utf8');
+  for await (const chunk of request) body += chunk;
+  if (request.method === 'GET' && pathname === '/models') {
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ data: [{ id: 'gpt-test' }] }));
     return;
   }
-  requests++;
+  if (request.method !== 'POST' || pathname !== '/chat/completions') {
+    response.writeHead(404).end();
+    return;
+  }
+  const isPrompt = body.includes(prompt) && !body.includes('Generate a short title');
+  if (isPrompt) promptRequests++;
   response.setHeader('content-type', 'text/event-stream');
   const chunks = [
-    { choices: [{ delta: { content: 'windows-desktop-smoke-ok' }, finish_reason: null }] },
+    { choices: [{ delta: { content: isPrompt ? greeting : 'Fixture chat' }, finish_reason: null }] },
     { choices: [{ delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 3, completion_tokens: 5 } },
     '[DONE]',
   ];
@@ -107,32 +160,27 @@ try {
   await check('bundled engine creates a chat and streams a response without external runtimes', () => launch('chat', {
     HANDWORK_AUTH_MODE: 'local', HANDWORK_MODEL: 'gpt-test', HANDWORK_OPENAI_BASE_URL: `http://127.0.0.1:${fixture.address().port}`,
   }, async cdp => {
-    await pause(2500);
-    await cdp.evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Settings')?.click(); true`);
-    await pause(500);
-    await cdp.evaluate(`[...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find(button => button.textContent.includes('Models'))?.click(); true`);
-    await pause(1000);
-    assert.ok(await cdp.evaluate(`(() => { const row = [...document.querySelectorAll('.handwork-provider-list li')].find(row => row.querySelector('strong')?.textContent.trim() === 'OpenAI'); const button = [...(row?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Connect'); button?.click(); return !!button && !button.disabled; })()`), 'OpenAI key entry must be available in Settings');
-    await pause(300);
-    await cdp.evaluate(`document.querySelector('#key-openai').focus(); true`);
+    await openModelSettings(cdp);
+    await clickWhenReady(cdp, `[...(${openaiRow}?.querySelectorAll('button') ?? [])].find(button => button.textContent.trim() === 'Connect')`, 'OpenAI key entry must be available in Settings');
+    await focusInput(cdp, '#key-openai', 'Provider key input did not receive focus');
     await cdp.request('Input.insertText', { text: 'sk-desktop-fixture-key' });
-    await pause(300);
-    assert.ok(await cdp.evaluate(`(() => { const button = document.querySelector('.handwork-key-form button[type="submit"]'); if (!button || button.disabled) return false; button.click(); return true; })()`), 'Provider key form must submit');
-    const session = await cdp.evaluate(`(async () => { const deadline = Date.now() + 30000; let error; while (Date.now() < deadline) { try { return await window.handwork.connect(); } catch (cause) { error = cause; await new Promise(resolve => setTimeout(resolve, 500)); } } throw error; })()`);
-    assert.ok(session.sessionId, 'Session was not created');
-    await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await cdp.request('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await pause(500);
+    await clickWhenReady(cdp, `document.querySelector('.handwork-key-form button[type="submit"]')`, 'Provider key form must submit');
+    await waitFor(() => cdp.evaluate(`!!(${openaiRow})?.querySelector('[data-connected="true"]') && !document.querySelector('.handwork-key-form')`), 'OpenAI did not connect after saving the fixture key');
+    await clickWhenReady(cdp, `document.querySelector('${settingsNav} .handwork-settings-back')`, 'Could not return from Settings to chat');
+
+    // Let the renderer own session creation; an independent connect() can race it.
+    await focusInput(cdp, composer, 'The chat composer was not ready after connecting OpenAI');
     await cdp.evaluate('window.__smokeEvents = []; window.handwork.onEvent(event => window.__smokeEvents.push(event)); true');
-    assert.ok(await cdp.evaluate(`(() => { const input = document.querySelector('textarea'); if (!input || input.disabled) return false; input.focus(); return true; })()`), 'Chat composer must be enabled after provider setup');
-    await cdp.request('Input.insertText', { text: 'Reply with the fixture greeting.' });
-    await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await cdp.request('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await cdp.evaluate(`new Promise((resolve, reject) => { const deadline = Date.now() + 30000; const timer = setInterval(() => { if (document.body.innerText.includes('windows-desktop-smoke-ok')) { clearInterval(timer); resolve(true); } else if (Date.now() > deadline) { clearInterval(timer); reject(new Error('Chat response did not render')); } }, 200); })`);
-    const events = await cdp.evaluate('window.__smokeEvents');
-    assert.match(JSON.stringify(events), /windows-desktop-smoke-ok/);
-    assert.ok(requests > 0, 'No request reached the local provider fixture');
-    return { sessionId: session.sessionId, requests, eventCount: events.length };
+    await cdp.request('Input.insertText', { text: prompt });
+    await waitFor(() => cdp.evaluate(`document.querySelector('${composer}')?.value === ${JSON.stringify(prompt)}`), 'The chat composer did not receive the test prompt');
+    await clickWhenReady(cdp, `document.querySelector('.handwork-composer button[aria-label="Send"]')`, 'Send did not become enabled after entering the prompt');
+    await waitFor(() => promptRequests > 0, () => `No chat prompt reached the local provider fixture (routes: ${[...routes].join(', ') || 'none'})`);
+    const sessionId = await waitFor(() => cdp.evaluate(`window.__smokeEvents.find(event => event.method === 'session/update' && event.params?.update?.sessionUpdate === 'agent_message_chunk' && event.params.update.content?.text?.includes(${JSON.stringify(greeting)}))?.params.sessionId`), 'Local provider received the prompt, but no assistant text event reached the renderer');
+    await waitFor(() => cdp.evaluate(`(() => {
+      const transcript = document.querySelector('.handwork-transcript');
+      return transcript?.checkVisibility({ visibilityProperty: true }) && transcript.innerText.includes(${JSON.stringify(greeting)});
+    })()`), 'Assistant text reached the renderer but did not appear in the chat transcript');
+    return { sessionId, requests: promptRequests, eventCount: await cdp.evaluate('window.__smokeEvents.length') };
   }));
 } finally { await new Promise(resolve => fixture.close(resolve)); }
 await writeFile(path.join(output, 'results.json'), JSON.stringify({ architecture: process.arch, executable, restrictedPath, results }, null, 2));

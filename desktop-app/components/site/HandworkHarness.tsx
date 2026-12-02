@@ -67,6 +67,7 @@ import HandworkUpdate from "@/components/site/HandworkUpdate";
 import HandworkCommandReport, { type ReportCommand } from '@/components/site/HandworkCommandReport';
 import { HandworkWelcome } from '@/components/site/HandworkWelcome';
 import { HandworkOnboarding } from '@/components/site/HandworkOnboarding';
+import { HandworkLoom } from '@/components/site/HandworkLoom';
 import { HandworkShortcuts } from '@/components/site/HandworkShortcuts';
 
 const tabActions = ['new', 'next', 'previous', 'reopen', 'close', 'attention', 'details', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -1989,7 +1990,7 @@ export default function HandworkHarness() {
         {(pendingChat ? [] : permissions).map(permission => <div key={permission.id} data-attention="approval"><HandworkApproval permission={permission} answering={answering}
           onAnswer={optionId => { if (!answering) void answerPermission(permission.id, optionId).catch(() => {}); }} /></div>)}
         {writable && firstMessage && <div className="handwork-loading"><LoadingState label="Starting chat…" /></div>}
-        {busy && !pendingChat && <div className="handwork-loading"><LoadingState label={permissions.length ? "Waiting for your approval" : "Handwork is working"} /></div>}
+        {busy && !pendingChat && <div className="handwork-loading"><HandworkLoom key={shownSession} entries={shownConversation.entries.slice(shownConversation.entries.findLastIndex(entry => entry.kind === 'user') + 1)} project={activeChat?.workspace ?? workspace} waiting={permissions.length > 0} label={permissions.length ? 'Waiting for your approval' : undefined} /></div>}
       </HandworkConversation>
       {(showProjectTools || activityRequested) && (ideView ? changesOpen || activityOpen : filesOpen || changesOpen || activityOpen && (tools.length > 0 || activityRequested)) && <>{!ideView && <ResizeHandle className="handwork-review-resize" orientation="vertical" direction={-1} label="Resize panel" min={300}
           max={() => (reviewPanel.current?.parentElement?.clientWidth ?? 1200) - 360}
