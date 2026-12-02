@@ -31,6 +31,7 @@ import {
   type Identity,
 } from "./nativeLink";
 import { normalizeSelection, type MobileSelection } from "./selection";
+import { onPairingLink, takePairingLink } from "./incomingLink";
 
 export type Catalog = {
   projects: Project[];
@@ -225,6 +226,17 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setWorking(false);
     }
   }, [refresh]);
+  // A pairing code scanned with the Camera opens the app with its link. It is
+  // used once the saved connection has been restored, so that cannot undo it.
+  useEffect(() => {
+    if (restoring) return;
+    const use = () => {
+      const url = takePairingLink();
+      if (url) void pair(url);
+    };
+    use();
+    return onPairingLink(use);
+  }, [restoring, pair]);
   const startDemo = useCallback(async () => {
     if (pairingNow.current) return;
     resetDemo();

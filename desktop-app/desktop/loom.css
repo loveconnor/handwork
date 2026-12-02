@@ -547,16 +547,41 @@ body { font-feature-settings: "ss01" 0, "cv11" 1; text-rendering: optimizeLegibi
   --hui-color-background-base-primary-hover: rgb(255 255 255 / 0.09); --hui-color-background-base-secondary: rgb(255 255 255 / 0.08);
   --hui-color-border-base-primary: rgb(255 255 255 / 0.14); --hw-hairline: rgb(255 255 255 / 0.14); --hw-hairline-strong: rgb(255 255 255 / 0.2);
   --hui-focus-ring: 2px solid rgb(255 255 255 / 0.7); --hui-color-foreground-danger-primary: oklch(0.74 0.15 24);
-  padding: 15px 14px 12px; border-radius: 24px; background: var(--ink); color: #f4f4f5;
-  box-shadow: var(--ink-edge), 0 2px 6px rgb(0 0 0 / 0.2), 0 12px 24px -8px rgb(0 0 0 / 0.5);
+  position: relative; overflow: hidden; gap: 4px; padding: 0 14px 12px; border-radius: 26px; background: var(--ink); color: #f4f4f5;
+  box-shadow: var(--ink-edge), 0 2px 6px rgb(0 0 0 / 0.2), 0 14px 30px -10px rgb(0 0 0 / 0.55);
+  animation: quick-in 360ms var(--ease-spring) both;
 }
-.handwork-quick-brand { font-family: var(--mono); font-weight: 450; letter-spacing: -0.01em; }
-.handwork-quick textarea { letter-spacing: -0.015em; caret-color: #fff; }
-.handwork-quick .handwork-quick-hint { font-size: 11.5px; }
-.handwork-quick .handwork-quick-hint kbd { background: rgb(255 255 255 / 0.12); border: 0; box-shadow: none; color: #e4e4e6; }
-.handwork-quick .handwork-quick-send { width: 34px; height: 34px; background: #fff; color: #17171a; transition: transform 320ms var(--ease-spring); }
-.handwork-quick .handwork-quick-send:not(:disabled):hover { background: #fff; transform: scale(1.06); }
-.handwork-quick .handwork-quick-send:disabled { background: rgb(255 255 255 / 0.1); color: #85858b; opacity: 1; }
+@keyframes quick-in { from { opacity: 0; transform: translateY(-6px) scale(0.985); } }
+/* Cut from the same cloth as the window and its dialogs: whole behind the name, fraying into the card. */
+.handwork-quick-cloth { position: absolute; inset: 0 0 auto; z-index: 0; height: 104px; pointer-events: none; }
+.handwork-quick-cloth > canvas { display: block; width: 100%; height: 100%; visibility: hidden; }
+.handwork-quick-cloth[data-live] > canvas { visibility: visible; animation: cloth-in 420ms var(--ease-out) both; }
+.handwork-quick-cloth:not([data-live])::before { content: ""; position: absolute; inset: 0 0 auto; height: 46px; background: linear-gradient(var(--sea), var(--sea-deep)); }
+.handwork-quick > :not(.handwork-quick-cloth) { position: relative; z-index: 1; }
+.handwork-quick .handwork-quick-brand {
+  gap: 9px; height: 46px; margin: 0 -14px 32px; padding: 0 18px 0 14px; color: var(--on-sea);
+  font: 550 14px/1 var(--hui-font-family-sans, inherit); letter-spacing: -0.02em;
+}
+.handwork-quick-mark { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--on-sea); color: var(--sea); box-shadow: 0 1px 2px rgb(0 0 0 / 0.18); }
+:root[data-accent="ink"] .handwork-quick-mark { color: #111; }
+.handwork-quick-mark > svg { width: 11px; height: 11px; }
+.handwork-quick-where { margin-left: auto; font: 450 11.5px/1 var(--mono); letter-spacing: 0; opacity: 0.74; }
+.handwork-quick textarea { padding: 0 4px; font-size: 18px; line-height: 26px; letter-spacing: -0.02em; caret-color: #fff; }
+.handwork-quick textarea::placeholder { color: #8c8c92; }
+.handwork-quick textarea::selection { background: rgb(255 255 255 / 0.24); }
+.handwork-quick .handwork-quick-controls { margin-top: 6px; }
+.handwork-quick .handwork-quick-controls > button:first-child { height: 32px; padding: 0 12px 0 10px; border-radius: 16px; background: rgb(255 255 255 / 0.06); color: #d9d9dd; font-size: 12.5px; transition: background-color 150ms ease, color 150ms ease; }
+.handwork-quick .handwork-quick-controls > button:first-child:not(:disabled):hover { background: rgb(255 255 255 / 0.11); color: #fff; }
+.handwork-quick .handwork-quick-hint { font-size: 11.5px; color: #8c8c92; }
+.handwork-quick .handwork-quick-hint kbd { background: rgb(255 255 255 / 0.1); border: 0; box-shadow: none; color: #e4e4e6; }
+.handwork-quick .handwork-quick-files li { border-radius: 10px; }
+/* Send matches the main composer: lit in the accent once there is something to send. */
+.handwork-quick .handwork-quick-send { width: 34px; height: 34px; background: #fff; color: #17171a; transition: transform 320ms var(--ease-spring), background-color 160ms ease; }
+:root[data-accent]:not([data-accent="ink"]) .handwork-quick .handwork-quick-send:not(:disabled) { background: var(--sea-gloss); color: var(--on-sea); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4); }
+.handwork-quick .handwork-quick-send:not(:disabled):hover { transform: scale(1.06); }
+.handwork-quick .handwork-quick-send:not(:disabled):active { transform: scale(0.94); }
+.handwork-quick .handwork-quick-send:disabled { background: rgb(255 255 255 / 0.09); color: #85858b; box-shadow: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .handwork-quick, .handwork-quick-cloth > canvas { animation: none; } }
 
 /* -------------------------------------------------------------------------- */
 /* Popups                                                                     */
@@ -1433,9 +1458,54 @@ body { font-feature-settings: "ss01" 0, "cv11" 1; text-rendering: optimizeLegibi
 .handwork-app .handwork-transcript > [data-from="user"][data-from]:not(:first-child) { margin-top: 6px; padding-top: 0; border-top: 0; }
 .handwork-app .handwork-transcript > [data-from="user"] > .handwork-message { width: 100%; }
 .handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message"]:has(> [data-slot="chat-message-body"]) { flex-direction: row-reverse; justify-content: flex-start; align-items: flex-end; gap: 6px; }
-.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-body"]:not(:has(textarea)) { flex: 0 1 auto; max-width: min(80%, 560px); padding: 10px 16px 11px; border-radius: 20px 20px 6px 20px; background: var(--slip); box-shadow: var(--slip-edge); color: var(--slip-ink); }
-:root[data-theme] .handwork-app { --slip: var(--ink); --slip-edge: var(--ink-edge); --slip-ink: #f4f4f5; }
-:root[data-theme="light"] .handwork-app { --slip: #f1f1f2; --slip-edge: none; --slip-ink: #17171a; }
+.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-body"]:not(:has(textarea)) {
+  flex: 0 1 auto; max-width: min(80%, 560px); padding: 11px 18px 12px; border-radius: 22px 22px 7px 22px;
+  background: var(--slip); box-shadow: var(--slip-edge); color: var(--slip-ink);
+}
+.handwork-app .handwork-transcript > [data-from="user"] .handwork-user-text::selection { background: color-mix(in srgb, var(--sea) 55%, transparent); color: #fff; }
+/* The same ink in either theme: what you wrote is the composer's card, sent across. */
+:root[data-theme] .handwork-app { --slip: var(--ink); --slip-edge: var(--ink-edge), 0 1px 2px rgb(0 0 0 / 0.12), 0 10px 24px -16px rgb(0 0 0 / 0.5); --slip-ink: #f4f4f5; }
+:root[data-theme="light"] .handwork-app { --slip-edge: 0 1px 2px rgb(0 0 0 / 0.14), 0 10px 24px -16px rgb(0 0 0 / 0.45); }
+/* Copy and edit wait beside it as small round keys. */
+.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-footer"] { gap: 2px; padding: 0 2px 6px 0; }
+.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-footer"] button { width: 30px; height: 30px; border-radius: 50%; transition: background-color 150ms ease, color 150ms ease, transform 240ms var(--ease-spring); }
+.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-footer"] button:not(:disabled):hover { transform: scale(1.06); }
+.handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-footer"] button:not(:disabled):active { transform: scale(0.94); }
+
+/* Editing it: the slip opens back into a small composer, buttons and all. */
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] {
+  --hui-focus-ring: 2px solid rgb(255 255 255 / 0.7);
+  width: min(100%, 640px); margin-inline-start: auto; gap: 4px; padding: 14px 12px 10px 14px; box-sizing: border-box; border-radius: 24px;
+  background: var(--ink); color: #f4f4f5;
+  box-shadow: var(--ink-edge), 0 0 0 1.5px color-mix(in srgb, var(--sea) 70%, transparent), 0 0 0 6px color-mix(in srgb, var(--sea) 14%, transparent), 0 18px 40px -22px rgb(0 0 0 / 0.55);
+  animation: slip-open 320ms var(--ease-spring) both; transform-origin: right bottom;
+}
+:root[data-accent="ink"] .handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] { box-shadow: var(--ink-edge), 0 0 0 1.5px rgb(127 127 135 / 0.5), 0 0 0 6px rgb(127 127 135 / 0.12), 0 18px 40px -22px rgb(0 0 0 / 0.55); }
+@keyframes slip-open { from { opacity: 0.4; transform: scale(0.97); } }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] textarea {
+  min-height: 26px; padding: 0 4px; border: 0; border-radius: 0; outline: none; background: transparent; box-shadow: none; color: #f4f4f5; caret-color: #fff;
+  font-size: calc(var(--handwork-ui-font-size, 14px) + 2px); line-height: 1.5; letter-spacing: -0.014em; field-sizing: content; max-height: 40vh;
+}
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] textarea:is(:focus, :focus-visible, :hover) { border: 0; outline: none; background: transparent; box-shadow: none; }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] textarea::selection { background: rgb(255 255 255 / 0.24); }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] [role="alert"] { padding: 2px 4px; color: oklch(0.8 0.12 24); }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] > div:last-child { gap: 4px; margin-top: 4px; }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] > div:last-child::before {
+  content: "↵ resend · esc cancel"; margin-inline-end: auto; padding-inline-start: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  font: 11.5px/1 var(--mono); letter-spacing: -0.01em; color: #85858b;
+}
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button {
+  height: 32px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; letter-spacing: -0.01em; box-shadow: none;
+  transition: background-color 150ms ease, color 150ms ease, transform 280ms var(--ease-spring);
+}
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="button"] { background: transparent; color: #b6b6bb; }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="button"]:not(:disabled):hover { background: rgb(255 255 255 / 0.09); color: #fff; }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="submit"] { background: #fff; color: #17171a; }
+:root[data-accent]:not([data-accent="ink"]) .handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="submit"]:not(:disabled) { background: var(--sea-gloss); color: var(--on-sea); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4); }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="submit"]:not(:disabled):hover { transform: scale(1.03); }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="submit"]:not(:disabled):active { transform: scale(0.97); }
+.handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] button[type="submit"]:disabled { background: rgb(255 255 255 / 0.09); color: #85858b; }
+@media (prefers-reduced-motion: reduce) { .handwork-app .handwork-transcript > [data-from="user"] [data-slot="chat-message-editor"] { animation: none; } }
 .handwork-app .handwork-transcript > [data-from="user"][data-voice][data-voice] .handwork-user-text, .handwork-app .handwork-transcript > [data-from="user"][data-from] .handwork-user-text { font-size: calc(var(--handwork-ui-font-size, 14px) + 1px); line-height: 1.54; font-weight: 400; letter-spacing: -0.011em; text-wrap: pretty; color: inherit; }
 .handwork-app .handwork-transcript > [data-from="user"][data-from] [data-slot="chat-message-footer"] { order: 0; padding: 0 0 5px; }
 .handwork-app .handwork-transcript > [data-from="user"] .handwork-message-files { justify-content: flex-end; margin: 0 0 0 auto; max-width: min(80%, 560px); }

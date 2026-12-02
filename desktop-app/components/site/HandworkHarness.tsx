@@ -56,7 +56,7 @@ import { HandworkWorkbench, type EditorContext, type WorkbenchCommand, type Work
 import { fileUri } from "@/lib/language-servers";
 import { HandworkProviderUpdates } from "@/components/site/HandworkProviderUpdates";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator, MenuShortcut, MenuGroup, MenuGroupLabel } from "@/components/ui/menu";
-import { Search, RefreshCw, RotateCcw, SquarePen, FolderPlus, Folder, MessageSquare, TextSearch, BookText, Bookmark, SquareDashedMousePointer, Paperclip, Settings as SettingsIcon, Download, Activity, GitCompare, Pencil, Cpu, Plug, Gauge, Shield, SunMoon, Archive, ArchiveRestore, Keyboard, History, Star, Info, Hand, CodeXml, Ellipsis, FolderTree, Check, FileCode, TextSelect, GitBranch, CircleAlert, SquareSlash, X } from "honestui/icons";
+import { Sparkles, Search, RefreshCw, RotateCcw, SquarePen, FolderPlus, Folder, MessageSquare, TextSearch, BookText, Bookmark, SquareDashedMousePointer, Paperclip, Settings as SettingsIcon, Download, Activity, GitCompare, Pencil, Cpu, Plug, Gauge, Shield, SunMoon, Archive, ArchiveRestore, Keyboard, History, Star, Info, Hand, CodeXml, Ellipsis, FolderTree, Check, FileCode, TextSelect, GitBranch, CircleAlert, SquareSlash, X } from "honestui/icons";
 import { isMac, promptSlug, promptVariables, shortcutLabel } from "@/lib/saved-prompts";
 import { applyAppearance } from "@/lib/appearance";
 import { modelDisplayName } from "@/lib/model-presentation";
@@ -66,6 +66,7 @@ import HandworkActivity from "@/components/site/HandworkActivity";
 import HandworkUpdate from "@/components/site/HandworkUpdate";
 import HandworkCommandReport, { type ReportCommand } from '@/components/site/HandworkCommandReport';
 import { HandworkWelcome } from '@/components/site/HandworkWelcome';
+import { HandworkOnboarding } from '@/components/site/HandworkOnboarding';
 import { HandworkShortcuts } from '@/components/site/HandworkShortcuts';
 
 const tabActions = ['new', 'next', 'previous', 'reopen', 'close', 'attention', 'details', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -110,6 +111,8 @@ export default function HandworkHarness() {
   const [projects, setProjects] = useState<string[]>(initialSidebar.projects);
   const [autoConnect, setAutoConnect] = useState<string | undefined>(undefined);
   const [draft, setDraft] = useState("");
+  /** The first-run welcome covers the window. `?onboarding` shows it in a browser preview. */
+  const [onboarding, setOnboarding] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('onboarding'));
   const [sessionId, setSessionId] = useState("");
   const [conversation, setConversation] = useState<Conversation>(emptyConversation);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -420,6 +423,12 @@ export default function HandworkHarness() {
         }
         if (!mounted) return;
         receivePreferences(saved);
+        if (!saved.app.onboarded) {
+          // Someone who already has projects or chats came from a version without the welcome.
+          const returning = paths.length > 0 || (startup?.tabs.length ?? 0) > 0 || initialSidebar.sessions.length > 0;
+          if (returning) void bridge.updateSettings('app', { onboarded: true }).then(receivePreferences).catch(() => {});
+          else setOnboarding(true);
+        }
       }
       const restored = saved?.app.restoreChats && startup ? startup.tabs.filter(tab => tab.workspace === '' || paths.includes(tab.workspace)) : [];
       const active = startup?.active ? restored.find(tab => tab.id === startup.active) || restored[0] : undefined;
@@ -1715,6 +1724,7 @@ export default function HandworkHarness() {
     { id: "new-chat", label: "New chat", icon: <SquarePen aria-hidden />, shortcut: "Mod+N", keywords: "start conversation", disabled: blocked || !api, run: () => void sessionAction("chat") },
     ...(ideAvailable ? [{ id: "ide-view", label: ideView ? "Leave IDE view" : "IDE view", icon: <CodeXml aria-hidden />, shortcut: "Mod+Shift+E", keywords: "code editor layout workbench files", run: toggleIdeView }] : []),
     ...(ideView ? [{ id: "ide-chat", label: ideSide === "chat" ? "Hide chat" : "Show chat", icon: <MessageSquare aria-hidden />, shortcut: "Mod+J", keywords: "conversation column panel", run: toggleIdeChat }] : []),
+    { id: "welcome", label: "Show welcome", icon: <Sparkles aria-hidden />, keywords: "onboarding tour setup first run intro", disabled: !api, run: () => setOnboarding(true) },
     { id: "open-project", label: "Open project…", icon: <FolderPlus aria-hidden />, keywords: "folder workspace add", disabled: blocked || !api, run: openProject },
     { id: "find", label: "Find in chat", icon: <TextSearch aria-hidden />, shortcut: "Mod+F", keywords: "search text conversation", disabled: !shownConversation.entries.length, run: () => openFind() },
     { id: 'slash-commands', label: 'Slash commands', icon: <SquareSlash aria-hidden />, keywords: 'slash commands help', run: () => { setPalettePage('commands'); setPaletteOpen(true); } },
@@ -2000,5 +2010,13 @@ export default function HandworkHarness() {
       if (previous && conversation.entries.length) { await sessionAction('load', previous); if (activeSession.current === previous) setTabs(current => current.filter(tab => tab.id !== temporary)); }
     }} open={settingsOpen} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} providers={providers} providersReady={providersReady} busyProvider={busyProvider} error={providerError}
       onConnect={(id, key) => providerAction("connect", id, key)} onSignIn={id => providerAction("signIn", id)} onDisconnect={id => providerAction("disconnect", id)} onUse={id => void useProvider(id)} currentProvider={provider?.currentValue} onShowShortcuts={() => setShortcutsOpen(true)} onRestored={result => void afterRestore(result)} />
+    {onboarding && <HandworkOnboarding api={api} preferences={preferences} providers={providers} providersReady={providersReady} busyProvider={busyProvider} providerError={providerError}
+      onSignIn={id => void providerAction('signIn', id)} onKey={(id, key) => void providerAction('connect', id, key)} onRefresh={() => { setProviderError(''); if (api) void refreshProviders(api); }}
+      onPreferences={receivePreferences} onFinish={async ({ project, tour }) => {
+        setOnboarding(false);
+        if (project && api) { setProjects(await api.listProjects().catch(() => projects)); chooseProject(project); }
+        if (tour) setDraft('Give me a tour of this codebase: what it does, how it is laid out, and where I would start.');
+        focusComposer();
+      }} />}
   </main>;
 }

@@ -19,6 +19,8 @@ export type DesktopPreferences = {
   keepRunning: boolean;
   /** The editor may run language servers for go-to-definition, hover and type errors. */
   languageServers: boolean;
+  /** The first-run welcome has been seen, finished or skipped. */
+  onboarded: boolean;
 };
 export type QuickEntryShortcut = 'off' | 'Alt+Space' | 'Control+Alt+Space' | 'CommandOrControl+Shift+Space';
 export type SavedPrompt = { id: string; title: string; folder: string; text: string; createdAt: number; updatedAt: number };

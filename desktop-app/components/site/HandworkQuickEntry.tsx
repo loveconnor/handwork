@@ -3,11 +3,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, SquareDashedMousePointer, X } from 'honestui/icons';
 import { Button } from '@/components/ui/button';
+import { HandworkMark } from '@/components/site/HandworkMark';
 import { applyAppearance, savedAppearance } from '@/lib/appearance';
+import { ClothView, textures, type ClothPose, type Texture } from '@/lib/cloth';
+import { weaveOf } from '@/lib/weave';
 import type { Attachment } from '@/lib/desktop-api';
 import { isMac } from '@/lib/saved-prompts';
 
 const MAX_HEIGHT = 200;
+/** The band of cloth the composer hangs from, as the dialogs do: whole behind the name, fraying into the card. */
+const REST: ClothPose = { edge: 58, fray: 14, fold: 5, busy: 0 };
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /** The compact composer shown by the global quick entry shortcut. */
@@ -19,6 +24,35 @@ export default function HandworkQuickEntry() {
   const [error, setError] = useState('');
   const card = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const cloth = useRef<HTMLDivElement>(null);
+  const view = useRef<ClothView | null>(null);
+  const [texture, setTexture] = useState<Texture | null>(null);
+
+  // The cloth follows the main window's pattern and colour, and is rebuilt when either changes.
+  useEffect(() => {
+    const read = () => { const value = document.documentElement.dataset.backdrop ?? 'weave'; setTexture((textures as readonly string[]).includes(value) ? value as Texture : null); };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-backdrop'] });
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const element = cloth.current, canvas = element?.querySelector('canvas');
+    if (!texture || !element || !canvas) return;
+    const colors = () => { const style = getComputedStyle(element); return { sea: style.getPropertyValue('--sea').trim(), deep: style.getPropertyValue('--sea-deep').trim() }; };
+    try { view.current = new ClothView(canvas, { texture, ...colors(), pose: { ...REST, edge: 10 }, weave: weaveOf(''), interactive: true, seed: 7, onLost: () => element.removeAttribute('data-live') }); }
+    catch { return; }
+    element.setAttribute('data-live', '');
+    view.current.set(REST);
+    const recolor = new MutationObserver(() => requestAnimationFrame(() => { const { sea, deep } = colors(); view.current?.recolor(texture, sea, deep); }));
+    recolor.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent'] });
+    return () => { recolor.disconnect(); view.current?.destroy(); view.current = null; element.removeAttribute('data-live'); };
+  }, [texture]);
+  /** A beat of light from the hem: where the caret is while writing, the middle when it opens. */
+  const beat = (force: number, across?: number) => {
+    const width = cloth.current?.clientWidth ?? 0;
+    view.current?.beat(across ?? width / 2, REST.edge, force);
+  };
 
   useEffect(() => {
     document.documentElement.classList.add('handwork-quick-root');
@@ -31,7 +65,8 @@ export default function HandworkQuickEntry() {
     const unsubscribe = api?.onEvent(event => {
       if (event.method !== 'quick/show') return;
       sync(); setError('');
-      requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); });
+      view.current?.set({ ...REST, edge: 10 }, true);
+      requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); view.current?.set(REST); beat(1.1); });
     });
     input.current?.focus();
     return () => { window.removeEventListener('storage', sync); media.removeEventListener('change', sync); unsubscribe?.(); };
@@ -55,8 +90,10 @@ export default function HandworkQuickEntry() {
   const canSend = !!api && !capturing && (text.trim().length > 0 || files.length > 0);
   async function submit() {
     if (!canSend) return;
+    view.current?.set({ ...REST, busy: 1 });
     try { await api!.quickSubmit(text.trim(), files); setText(''); setFiles([]); setError(''); }
     catch (cause) { setError(errorText(cause)); }
+    finally { view.current?.set(REST); }
   }
   async function capture() {
     if (!api || capturing) return;
@@ -68,9 +105,16 @@ export default function HandworkQuickEntry() {
 
   return <form ref={card} className="handwork-quick" aria-label="Quick entry" onSubmit={event => { event.preventDefault(); void submit(); }}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); void api?.quickDismiss(); } }}>
-    <div className="handwork-quick-brand app-drag" aria-hidden><span>Handwork</span></div>
+    <div ref={cloth} className="handwork-quick-cloth" aria-hidden><canvas /></div>
+    <div className="handwork-quick-brand app-drag" aria-hidden><span className="handwork-quick-mark"><HandworkMark /></span><span>Handwork</span><span className="handwork-quick-where">New chat</span></div>
     <textarea ref={input} rows={1} value={text} aria-label="Ask Handwork" placeholder="Ask Handwork anything…" spellCheck
-      onChange={event => setText(event.target.value)}
+      onChange={event => {
+        const grew = event.target.value.length - text.length;
+        setText(event.target.value);
+        // Each keystroke beats the loom, from roughly above the caret.
+        const width = cloth.current?.clientWidth ?? 0, line = event.target.value.slice(0, event.target.selectionStart).split('\n').pop() ?? '';
+        if (grew) beat(grew < 0 ? 0.35 : 0.8, Math.min(20 + line.length * 9.4, width - 30));
+      }}
       onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} />
     {files.length > 0 && <ul className="handwork-quick-files" aria-label="Attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}>
       {file.data && file.mimeType.startsWith('image/') && <img src={`data:${file.mimeType};base64,${file.data}`} alt="" />}

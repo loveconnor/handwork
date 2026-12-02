@@ -264,6 +264,8 @@ function createWindow() {
 // Do not await readiness at module scope: Electron (and automation hosts) must
 // finish loading the entry module before completing their readiness handshake.
 app.setName('Handwork');
+// Development only: a separate profile, for a first run (or anything else) without touching the real one.
+if (!app.isPackaged && process.env.HANDWORK_USER_DATA) app.setPath('userData', path.resolve(process.env.HANDWORK_USER_DATA));
 if (process.platform === 'win32') app.setAppUserModelId('com.handwork.desktop');
 const ownsInstance = app.requestSingleInstanceLock();
 app.on('second-instance', () => { if (window) showMainWindow(); });

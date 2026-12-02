@@ -117,3 +117,12 @@ test('settings from a newer version never block the app and are kept for it', as
     assert.equal(saved.app.theme, 'light');
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('the first-run welcome is shown once: new profiles start without it seen, and finishing it is remembered', () => {
+  const settings = new DesktopSettings('');
+  assert.equal(settings.snapshot().app.onboarded, false);
+  assert.equal(validSettingsPatch('app', { onboarded: true }), true);
+  assert.equal(validSettingsPatch('app', { onboarded: 'yes' }), false);
+  assert.equal(validSettingsPatch('project', { onboarded: true }), false);
+  assert.equal(settings.update('app', { onboarded: true }).app.onboarded, true);
+});

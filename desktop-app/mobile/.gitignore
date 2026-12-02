@@ -41,3 +41,9 @@ yarn-error.*
 /android
 modules/handwork-link/ios/*.xcframework/
 modules/handwork-link/android/src/main/jniLibs/
+
+# App Store screenshots and artwork (kept locally)
+/store/screenshots/
+/store/screenshots-6.3/
+/store/creative/
+/store/before-1.1.0/

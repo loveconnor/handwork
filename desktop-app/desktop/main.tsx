@@ -10,6 +10,7 @@ import "katex/dist/katex.min.css";
 import "./desktop.css";
 import "./surface.css";
 import "./loom.css";
+import "./onboarding.css";
 
 class ErrorBoundary extends React.Component<React.PropsWithChildren, { error: string }> {
   state = { error: "" };
