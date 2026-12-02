@@ -19,10 +19,12 @@ const initialVersion = JSON.parse(extractFile(path.join(path.dirname(executable)
 assert.notEqual(initialVersion, targetVersion);
 const filename = path.basename(targetInstaller);
 const channel = `latest-${process.arch}`;
+let manifestRequests = 0;
 let downloads = 0;
 const fixture = createServer((request, response) => {
   const resource = new URL(request.url, 'http://localhost').pathname;
   if (resource === `/${channel}.yml`) {
+    manifestRequests++;
     response.end(yaml.dump({ version: targetVersion, files: [{ url: filename, sha512, size: installer.length }], path: filename, sha512 }));
   } else if (resource === `/${filename}`) {
     downloads++;
@@ -41,13 +43,18 @@ const releaseConfig = yaml.load(await readFile(config, 'utf8'));
 // installer is the exact release artifact, verified by electron-updater's SHA512.
 const pointToFixture = () => writeFile(config, yaml.dump({ ...releaseConfig, provider: 'generic', url: feed, channel, updaterCacheDirName: `handwork-test-${process.arch}` }));
 await pointToFixture();
-const env = { ...process.env, PATH: `${process.env.SystemRoot};${process.env.SystemRoot}\\System32`, HOME: path.join(output, 'home'), USERPROFILE: path.join(output, 'home'), HANDWORK_DISABLE_KEYCHAIN: '1', HANDWORK_AUTO_UPGRADE: '0', HANDWORK_E2E_DISABLE_DOTENV: '1' };
+const system32 = path.win32.join(process.env.SystemRoot, 'System32');
+// The NSIS updater invokes powershell.exe by name to verify Authenticode.
+// Keep that OS tool on PATH without exposing the runner's developer tools.
+const updatePath = [process.env.SystemRoot, system32, path.win32.join(system32, 'WindowsPowerShell', 'v1.0')].join(';');
+const env = { ...process.env, PATH: updatePath, HOME: path.join(output, 'home'), USERPROFILE: path.join(output, 'home'), HANDWORK_DISABLE_KEYCHAIN: '1', HANDWORK_AUTO_UPGRADE: '0', HANDWORK_E2E_DISABLE_DOTENV: '1' };
 for (const key of Object.keys(env)) if (/TOKEN|SECRET|API_KEY|ELECTRON_RUN_AS_NODE/i.test(key)) delete env[key];
 Object.assign(env, { OPENAI_API_KEY: 'update-fixture-key', HANDWORK_AUTH_MODE: 'local', HANDWORK_MODEL: 'gpt-test', HANDWORK_OPENAI_BASE_URL: feed });
 await mkdir(env.HOME, { recursive: true });
 let app;
 let cdp;
 let log = '';
+let lastUpdateState;
 async function launch(port) {
   // Keep CDP inspection in a dedicated test profile, as in installed-app.mjs.
   // NSIS's ordinary relaunch is checked separately without debugging flags.
@@ -84,6 +91,16 @@ async function waitFor(action, message, timeout = 60000) {
   while (Date.now() < deadline) { if (await action()) return; await pause(300); }
   throw new Error(message);
 }
+async function waitForUpdateState(expected, message) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    lastUpdateState = await cdp.evaluate('window.handwork.getUpdateState()');
+    if (lastUpdateState.status === expected) return;
+    if (['error', 'unavailable'].includes(lastUpdateState.status)) break;
+    await pause(300);
+  }
+  throw new Error(`${message}: ${JSON.stringify(lastUpdateState)} (manifest requests: ${manifestRequests}, installer requests: ${downloads}; see updater.log)`);
+}
 async function click(label) {
   await waitFor(() => cdp.evaluate(`[...document.querySelectorAll('button')].some(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} && !button.disabled)`), `Sidebar action unavailable: ${label}`, 15000);
   assert.ok(await cdp.evaluate(`(() => { const button = [...document.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!button || button.disabled) return false; button.click(); return true; })()`), `Sidebar action unavailable: ${label}`);
@@ -96,9 +113,9 @@ try {
   // The sidebar stays hidden until an update exists. Use the same check action
   // as the native menu, then exercise download and restart through the sidebar.
   await cdp.evaluate('window.handwork.checkUpdates()');
-  await waitFor(async () => (await cdp.evaluate('window.handwork.getUpdateState()')).status === 'available', 'Newer release was not discovered');
+  await waitForUpdateState('available', 'Newer release was not discovered');
   await click('Download update');
-  await waitFor(async () => (await cdp.evaluate('window.handwork.getUpdateState()')).status === 'downloaded', 'Update did not finish downloading');
+  await waitForUpdateState('downloaded', 'Update did not finish downloading');
   const screenshot = await cdp.request('Page.captureScreenshot');
   await writeFile(path.join(output, 'update-ready.png'), Buffer.from(screenshot.data, 'base64'));
   await click('Restart to update');
@@ -117,11 +134,14 @@ try {
   const info = await cdp.evaluate('window.handwork.settingsInfo()');
   assert.equal(info.appVersion, targetVersion);
   await cdp.evaluate('window.handwork.checkUpdates()');
-  await waitFor(async () => (await cdp.evaluate('window.handwork.getUpdateState()')).status === 'idle', 'Updated app did not report up to date');
-  await waitFor(() => cdp.evaluate("!document.querySelector('.handwork-update')"), 'Up-to-date app still showed the sidebar update control');
+  await waitForUpdateState('idle', 'Updated app did not report up to date');
+  await waitFor(() => cdp.evaluate(`!document.querySelector('.handwork-update, [aria-label="Handwork update"]')`), 'Up-to-date app still showed the sidebar update control');
   assert.ok(downloads > 0);
   await writeFile(path.join(output, 'update-result.json'), JSON.stringify({ initialVersion, installedVersion: info.appVersion, architecture: info.architecture, downloads, installerSha256: createHash('sha256').update(installer).digest('hex'), sidebarDownloadAndRestart: true, automaticRelaunch: true }, null, 2));
   console.log(`PASS sidebar update ${initialVersion} -> ${info.appVersion}, ${info.architecture}, automatic relaunch`);
+} catch (error) {
+  await writeFile(path.join(output, 'update-failure.json'), JSON.stringify({ initialVersion, targetVersion, manifestRequests, downloads, lastUpdateState, signatureVerificationConfigured: Boolean(releaseConfig.publisherName), error: error.message }, null, 2));
+  throw error;
 } finally {
   cdp?.close();
   if (app?.pid) spawnSync(path.join(process.env.SystemRoot, 'System32/taskkill.exe'), ['/IM', 'Handwork.exe', '/T', '/F']);
