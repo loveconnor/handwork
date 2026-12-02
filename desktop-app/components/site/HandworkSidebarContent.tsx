@@ -2,10 +2,11 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Archive, ArchiveRestore, ChevronDown, CornerDownRight, LoaderCircle, Plus, Ellipsis, Pencil, Pin, X, Trash2 } from 'honestui/icons';
+import { WeaveSwatch } from '@/components/site/HandworkHeadline';
 import { Button } from '@/components/ui/button';
 import type { AttentionKind } from '@/lib/attention';
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from '@/components/ui/menu';
-import { CHAT_STATUSES, chatStatus, orderSidebarChats, readSidebarKeys, readStatusTabs, sidebarChatTime, visibleSidebarChats, type ChatStatus } from '@/lib/sidebar-chats';
+import { CHAT_STATUSES, chatStatus, orderSidebarChats, readSidebarKeys, sidebarChatTime, visibleSidebarChats, type ChatStatus } from '@/lib/sidebar-chats';
 
 function storedKeys(key: string) {
   try { return readSidebarKeys(localStorage.getItem(key)); } catch { return []; }
@@ -45,10 +46,6 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
     try { localStorage.setItem('handwork-sidebar-collapsed-v1', JSON.stringify([...collapsed])); } catch { /* Storage is optional. */ }
   }, [collapsed]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [statusTabs, setStatusTabs] = useState<ChatStatus[]>(() => { try { return readStatusTabs(localStorage.getItem('handwork-sidebar-status-v1')); } catch { return readStatusTabs(null); } });
-  useEffect(() => {
-    try { localStorage.setItem('handwork-sidebar-status-v1', JSON.stringify(statusTabs)); } catch { /* Storage is optional. */ }
-  }, [statusTabs]);
   // Archived chats leave Chats and Projects but stay one click away, and in search.
   const [archivedOpen, setArchivedOpen] = useState(false);
   const recentsOpen = !collapsed.has('recents');
@@ -80,8 +77,9 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
     next.focus();
     next.scrollIntoView({ block: 'nearest' });
   };
-  const chatRow = (chat: Chat, group: string) => {
-    const current = activeSession === chat.id && (group === 'recents' ? !chat.workspace : group === 'archived' || chat.workspace === group);
+  /** `status` rows sit under what they need rather than their project, so they carry the project's weave and say why they are waiting. */
+  const chatRow = (chat: Chat, group: string, status = false) => {
+    const current = activeSession === chat.id && (status || (group === 'recents' ? !chat.workspace : group === 'archived' || chat.workspace === group));
     const running = runningSessions ? runningSessions.has(chat.id) : busy && runningSession === chat.id;
     const queued = queuedSessions?.get(chat.id) ?? 0;
     // Approvals, failures, and paused replies each look different from plain activity.
@@ -89,15 +87,17 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
     const flagged = needs && needs !== 'running' ? needs : undefined;
     const flagLabel = flagged === 'approval' ? 'Needs you: waiting for approval' : flagged === 'failed' ? 'Reply failed' : flagged === 'queue' ? 'Queue paused' : 'Reply paused';
     const unread = unreadSessions.has(chat.id) && !current;
-    const status = flagged ? flagLabel : running ? 'Working' : unread ? 'New response' : 'Read';
+    const state = flagged ? flagLabel : running ? 'Working' : unread ? 'New response' : 'Read';
+    const reason = status && (flagged === 'approval' ? 'Approve' : flagged === 'failed' ? 'Failed' : flagged === 'queue' ? 'Queued' : flagged ? 'Paused' : unread ? 'New' : '');
     return <div key={`${group}-${chat.id}`} className={`handwork-chat-item ${current ? 'is-active' : ''}`} data-needs={flagged === 'approval' || undefined} data-unread={unread || undefined}>
-    <Button className="handwork-chat-row" variant="ghost" size="sm" disabled={chatDisabled} title={`${group === 'archived' && chat.workspace ? `${chat.label} · ${projectName(chat.workspace)}` : chat.label}${flagged ? ` · ${flagLabel}` : ''}`} aria-description={chat.archived ? "Archived chat" : chat.pinned ? "Pinned chat" : undefined} aria-current={current ? 'page' : undefined} onClick={() => onChat(chat)}>
-      {!flagged && (running || unread) ? <HoverTooltip content={status}><span className="handwork-chat-status" data-kind={running ? 'running' : 'unread'} role="img" aria-label={status}>{running ? <LoaderCircle aria-hidden width={14} height={14} className="motion-safe:animate-spin" /> : <span className="handwork-chat-unread" aria-hidden />}</span></HoverTooltip> : <span className="handwork-chat-status" aria-hidden />}
+    <Button className="handwork-chat-row" variant="ghost" size="sm" disabled={chatDisabled} title={`${(group === 'archived' || status) && chat.workspace ? `${chat.label} · ${projectName(chat.workspace)}` : chat.label}${flagged ? ` · ${flagLabel}` : ''}`} aria-description={chat.archived ? "Archived chat" : chat.pinned ? "Pinned chat" : undefined} aria-current={current ? 'page' : undefined} onClick={() => onChat(chat)}>
+      {status && <span className="handwork-chat-weave" data-general={!chat.workspace || undefined} aria-hidden><WeaveSwatch project={chat.workspace || ''} size={13} /></span>}
+      {!flagged && (running || (unread && !reason)) ? <HoverTooltip content={state}><span className="handwork-chat-status" data-kind={running ? 'running' : 'unread'} role="img" aria-label={state}>{running ? <LoaderCircle aria-hidden width={14} height={14} className="motion-safe:animate-spin" /> : <span className="handwork-chat-unread" aria-hidden />}</span></HoverTooltip> : <span className="handwork-chat-status" aria-hidden />}
       <span className="handwork-chat-label">{chat.label}</span>
       {chat.pinned && !chat.archived && <Pin className="handwork-chat-pin" aria-label="Pinned" width={11} height={11} />}
       {queued > 0 && <span className="handwork-chat-queued" aria-label={`${queued} queued messages`}><CornerDownRight aria-hidden />{queued}</span>}
       {/* Anything waiting on the person is one small dot where the time goes; the tooltip and label carry the detail. */}
-      <span className={flagged ? 'handwork-chat-time handwork-chat-dot' : 'handwork-chat-time'} data-status={flagged || running || undefined} data-kind={flagged ? (flagged === 'failed' ? 'danger' : 'warning') : undefined} role={flagged ? 'img' : undefined} aria-label={flagged ? flagLabel : undefined} title={!flagged && chat.updatedAt ? new Date(chat.updatedAt).toLocaleString() : undefined}>{flagged ? <span aria-hidden /> : running ? 'Working' : sidebarChatTime(chat.updatedAt, now)}</span>
+      {reason ? <span className="handwork-chat-reason" data-kind={flagged === 'failed' ? 'danger' : flagged ? 'warning' : 'unread'} aria-label={state}>{reason}</span> : <span className={flagged ? 'handwork-chat-time handwork-chat-dot' : 'handwork-chat-time'} data-status={flagged || running || undefined} data-kind={flagged ? (flagged === 'failed' ? 'danger' : 'warning') : undefined} role={flagged ? 'img' : undefined} aria-label={flagged ? flagLabel : undefined} title={!flagged && chat.updatedAt ? new Date(chat.updatedAt).toLocaleString() : undefined}>{flagged ? <span aria-hidden /> : running ? (status ? '' : 'Working') : sidebarChatTime(chat.updatedAt, now)}</span>}
     </Button>
     <Menu>
       <MenuTrigger render={<Button className="handwork-chat-menu-trigger" variant="ghost" size="icon-sm" aria-label={`Options for ${chat.label}`} title="Chat options" disabled={disabled} />}><Ellipsis aria-hidden width={16} height={16} /></MenuTrigger>
@@ -130,36 +130,42 @@ export function HandworkSidebarContent({ layout = 'projects', attention, project
   if (layout === 'status') {
     const state = { attention, running: runningSessions, unread: unreadSessions, open: openSessions, now };
     const statuses = new Map(active.map(chat => [chat.id, chatStatus(chat, state)]));
-    const counts = new Map(CHAT_STATUSES.map(item => [item.id, active.filter(chat => statuses.get(chat.id) === item.id).length]));
-    const matching = active.filter(chat => statusTabs.includes(statuses.get(chat.id)!));
-    // General first, then projects in their sidebar order; a group with nothing to show is left out.
-    const groups = [{ key: 'recents', label: 'General', project: '' }, ...projects.map(project => ({ key: project, label: projectName(project), project }))]
-      .map(group => ({ ...group, chats: matching.filter(chat => (chat.workspace || '') === group.project) }))
-      .filter(group => group.chats.length);
-    // Click to add or remove a tab; the last one stays, so the list is never filtered to nothing.
-    const flip = (id: ChatStatus) => setStatusTabs(current => current.includes(id) ? (current.length > 1 ? current.filter(item => item !== id) : current) : CHAT_STATUSES.map(item => item.id).filter(item => item === id || current.includes(item)));
-    const emptyMessage = statusTabs.length === 1 ? CHAT_STATUSES.find(item => item.id === statusTabs[0])!.empty : 'No chats match these tabs.';
+    // Most urgent first within "Needs you": approvals, then failures and pauses, then unread replies.
+    const urgency = (chat: Chat) => { const kind = attention?.get(chat.id); return kind === 'approval' ? 0 : kind && kind !== 'running' ? 1 : 2; };
+    const sections = CHAT_STATUSES.map(item => {
+      const chats = active.filter(chat => statuses.get(chat.id) === item.id);
+      return { ...item, chats: item.id === 'needs' ? [...chats].sort((a, b) => urgency(a) - urgency(b)) : chats };
+    });
+    const [needs, working] = sections;
+    const calm = !needs.chats.length && !working.chats.length && active.length > 0;
+    // Settled is folded until asked for; the others are open until folded.
+    const isOpen = (id: ChatStatus) => id === 'settled' ? collapsed.has('status:settled:open') : !collapsed.has(`status:${id}`);
+    const flip = (id: ChatStatus) => toggle(setCollapsed, id === 'settled' ? 'status:settled:open' : `status:${id}`);
+    const titles: Record<ChatStatus, string> = { needs: 'Needs you', working: 'Working', active: 'Active', settled: 'Settled' };
+    const hints: Record<ChatStatus, string> = { needs: 'Approvals, failed or paused replies, and replies you haven’t read', working: 'Replies being written now', active: 'Open in a tab, pinned, or used in the last day', settled: 'Everything else' };
     return <div className="handwork-sidebar-groups" data-layout="status" onKeyDown={walk}>
-      <div className="handwork-status-tabs" role="toolbar" aria-label="Show chats by status">{CHAT_STATUSES.map(item => {
-        const on = statusTabs.includes(item.id);
-        const count = counts.get(item.id) ?? 0;
-        return <button key={item.id} type="button" className="handwork-status-tab" aria-pressed={on} data-status={item.id} data-empty={!count || undefined} title={`${item.id === 'needs' ? 'Inbox: approvals, failed or paused replies, and unread responses' : item.id === 'working' ? 'Working: replies in progress' : item.id === 'active' ? 'Active: open in a tab, pinned, or used in the last day' : 'Settled: everything else'}${on && statusTabs.length === 1 ? '. Select another tab to add its chats.' : ''}`} onClick={() => flip(item.id)}>
-          <span>{item.label}</span><span className="handwork-status-count">{count}</span>
-        </button>;
-      })}</div>
-      {groups.map(group => {
-        const shown = shownChats(group.chats, `status:${group.key}`);
-        return <section key={group.key} aria-label={group.label} className="handwork-status-group">
-          <div className="handwork-project-heading">
-            <span className="handwork-status-group-name" title={group.project || undefined}>{group.label}</span>
-            {group.project && <Button variant="ghost" size="icon-sm" aria-label={`New chat in ${group.label}`} title="New chat in project" disabled={chatDisabled} onClick={() => onNewProjectChat(group.project)}><Plus aria-hidden width={16} height={16} /></Button>}
-          </div>
-          <div className="handwork-project-chats">{shown.map(chat => chatRow(chat, group.key))}
-            {(shown.length < group.chats.length || expanded.has(`status:${group.key}`) && group.chats.length > 5) && <Button className="handwork-show-more" variant="ghost" size="sm" onClick={() => toggle(setExpanded, `status:${group.key}`)}>{expanded.has(`status:${group.key}`) ? 'Show fewer' : 'Show more'}</Button>}
-          </div>
+      {calm && <p className="handwork-status-calm" role="status"><span aria-hidden />Nothing needs you</p>}
+      {sections.map(section => {
+        // Needs you and Working only appear when something is in them; Active and Settled always have a place.
+        if (!section.chats.length && (section.id === 'needs' || section.id === 'working')) return null;
+        const open = isOpen(section.id);
+        const key = `status:${section.id}`;
+        const shown = shownChats(section.chats, key);
+        return <section key={section.id} aria-label={titles[section.id]} className="handwork-status-section" data-status={section.id}>
+          <Button variant="ghost" size="sm" className="handwork-recents-heading handwork-status-heading" aria-expanded={open} title={hints[section.id]} onClick={() => flip(section.id)}>
+            <span className="handwork-status-mark" data-status={section.id} aria-hidden />
+            <span className="handwork-status-title">{titles[section.id]}</span>
+            <span className="handwork-status-count" data-empty={!section.chats.length || undefined}>{section.chats.length}</span>
+            <ChevronDown className="handwork-section-chevron" aria-hidden width={13} height={13} />
+          </Button>
+          <CollapsibleChats open={open}><div className="handwork-recent-chats">
+            {shown.map(chat => chatRow(chat, key, true))}
+            {!section.chats.length && <p className="handwork-status-empty">{section.empty}</p>}
+            {(shown.length < section.chats.length || expanded.has(key) && section.chats.length > 5) && <Button className="handwork-show-more" variant="ghost" size="sm" onClick={() => toggle(setExpanded, key)}>{expanded.has(key) ? 'Show fewer' : `Show ${section.chats.length - shown.length} more`}</Button>}
+          </div></CollapsibleChats>
         </section>;
       })}
-      {!groups.length && <p className="handwork-status-empty">{emptyMessage}</p>}
+      {!active.length && <p className="handwork-status-empty">No chats yet. Start one, or add a project to work in.</p>}
       <Button variant="ghost" size="sm" className="handwork-status-add" disabled={disabled} onClick={onAdd}><Plus aria-hidden width={14} height={14} />Add project</Button>
       {archivedSection}
     </div>;

@@ -2010,6 +2010,9 @@ export default function HandworkHarness() {
       if (previous && conversation.entries.length) { await sessionAction('load', previous); if (activeSession.current === previous) setTabs(current => current.filter(tab => tab.id !== temporary)); }
     }} open={settingsOpen} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} providers={providers} providersReady={providersReady} busyProvider={busyProvider} error={providerError}
       onConnect={(id, key) => providerAction("connect", id, key)} onSignIn={id => providerAction("signIn", id)} onDisconnect={id => providerAction("disconnect", id)} onUse={id => void useProvider(id)} currentProvider={provider?.currentValue} onShowShortcuts={() => setShortcutsOpen(true)} onRestored={result => void afterRestore(result)} />
+    {/* Last in the page on purpose: Electron settles drag regions in document order, so this keeps
+        every later drag area (the panel header above all) from swallowing the sidebar toggle's hover and clicks. */}
+    {api && <div className="handwork-toggle-shield" aria-hidden />}
     {onboarding && <HandworkOnboarding api={api} preferences={preferences} providers={providers} providersReady={providersReady} busyProvider={busyProvider} providerError={providerError}
       onSignIn={id => void providerAction('signIn', id)} onKey={(id, key) => void providerAction('connect', id, key)} onRefresh={() => { setProviderError(''); if (api) void refreshProviders(api); }}
       onPreferences={receivePreferences} onFinish={async ({ project, tour }) => {

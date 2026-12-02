@@ -1924,3 +1924,60 @@ details:not([open]) > .handwork-activity-ask > .handwork-activity-chevron { tran
   .handwork-app .handwork-review-panel .handwork-language-status > .handwork-language-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
   .handwork-editor-where { flex: 1 1 0; }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar by status: what needs you, what is working, then the rest           */
+/* -------------------------------------------------------------------------- */
+
+.handwork-app .handwork-sidebar-groups[data-layout="status"] { gap: 0; }
+.handwork-status-section + .handwork-status-section { margin-top: 12px; }
+.handwork-app .handwork-sidebar .handwork-status-heading { gap: 8px; height: 30px; min-height: 30px; }
+.handwork-status-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handwork-status-section[data-status="needs"] .handwork-status-title { color: var(--hui-color-foreground-base-primary); }
+/* One mark per section: amber that needs you, accent that is moving, a full dot for open work, a ring for what has settled. */
+.handwork-status-mark { position: relative; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--hui-color-foreground-base-secondary); }
+.handwork-status-mark[data-status="needs"] { background: var(--hw-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hw-warning) 22%, transparent); }
+.handwork-status-mark[data-status="working"] { background: var(--sea); }
+.handwork-status-mark[data-status="working"]::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--sea); animation: status-pulse 1.6s var(--ease-out) infinite; }
+.handwork-status-mark[data-status="settled"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hui-color-foreground-base-tertiary); }
+@keyframes status-pulse { from { opacity: 0.7; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }
+.handwork-app .handwork-sidebar .handwork-status-count {
+  margin-inline-start: auto; min-width: 20px; height: 18px; padding: 0 6px; box-sizing: border-box; border-radius: 9px;
+  font: 500 10.5px/18px var(--mono); letter-spacing: 0; text-align: center; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--hui-color-foreground-base-primary) 6%, transparent); color: var(--hui-color-foreground-base-secondary);
+}
+.handwork-status-section[data-status="needs"] .handwork-status-count { background: color-mix(in srgb, var(--hw-warning) 18%, transparent); color: var(--hw-warning); font-weight: 600; }
+.handwork-status-section[data-status="working"] .handwork-status-count { background: var(--sea-tint); color: var(--sea); }
+:root[data-accent="ink"] .handwork-status-section[data-status="working"] .handwork-status-count { color: var(--hui-color-foreground-base-primary); }
+.handwork-app .handwork-sidebar .handwork-status-count[data-empty] { background: transparent; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-app .handwork-sidebar .handwork-status-heading .handwork-section-chevron { margin-inline: 0 2px; }
+
+/* Rows say which project they belong to with its weave, and why they wait in words. */
+.handwork-chat-weave { display: inline-grid; place-items: center; flex: 0 0 14px; color: color-mix(in srgb, var(--sea) 72%, var(--hui-color-foreground-base-primary)); }
+.handwork-chat-weave[data-general] { color: var(--hui-color-foreground-base-tertiary); opacity: 0.7; }
+.handwork-app .handwork-sidebar .handwork-chat-item.is-active .handwork-chat-weave { color: var(--on-sea); opacity: 0.9; }
+.handwork-sidebar-groups[data-layout="status"] .handwork-chat-row { gap: 8px; }
+.handwork-chat-reason {
+  order: 3; display: inline-flex; align-items: center; flex-shrink: 0; height: 17px; padding: 0 5px; border-radius: 5px;
+  font: 500 10px/1 var(--mono); letter-spacing: 0; white-space: nowrap;
+  background: color-mix(in srgb, var(--hw-warning) 16%, transparent); color: var(--hw-warning);
+}
+.handwork-chat-reason[data-kind="danger"] { background: color-mix(in srgb, var(--hw-danger) 14%, transparent); color: var(--hw-danger); }
+.handwork-chat-reason[data-kind="unread"] { background: var(--sea-tint); color: var(--sea); }
+:root[data-accent="ink"] .handwork-chat-reason[data-kind="unread"] { background: color-mix(in srgb, var(--hui-color-foreground-base-primary) 8%, transparent); color: var(--hui-color-foreground-base-primary); }
+.handwork-app .handwork-sidebar .handwork-chat-item.is-active .handwork-chat-reason { background: color-mix(in srgb, var(--on-sea) 20%, transparent); color: var(--on-sea); }
+.handwork-sidebar .handwork-chat-item:is(:hover, :focus-within, :has([data-popup-open])) .handwork-chat-reason { visibility: hidden; }
+
+.handwork-status-calm { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; padding: 9px 10px; border-radius: 10px; background: color-mix(in srgb, var(--hui-color-foreground-base-primary) 4%, transparent); font-size: 12.5px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-status-calm > span { flex: 0 0 7px; width: 7px; height: 7px; margin-inline: 1px 2px; border-radius: 50%; background: var(--hw-success, #22a06b); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hw-success, #22a06b) 20%, transparent); }
+.handwork-app .handwork-sidebar-groups[data-layout="status"] .handwork-status-empty { margin: 2px 10px 6px; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .handwork-status-mark[data-status="working"]::after { animation: none; opacity: 0; } }
+
+/* Over the sidebar toggle, after everything else in the page: Electron settles drag regions in
+   document order, so only something later can make sure no drag area covers the toggle. It takes
+   no pointer events itself; hover and clicks reach the button under it. */
+.handwork-toggle-shield {
+  position: fixed; top: calc(var(--handwork-toggle-top) - 2px); left: calc(var(--handwork-toggle-left) - 2px); z-index: 41;
+  width: 36px; height: 36px; pointer-events: none; -webkit-app-region: no-drag; app-region: no-drag;
+  transition: left var(--sidebar-motion-duration, 320ms) var(--handwork-sidebar-ease);
+}
