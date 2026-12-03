@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -28,8 +27,9 @@ const fixture = createServer((request, response) => {
     response.end(yaml.dump({ version: targetVersion, files: [{ url: filename, sha512, size: installer.length }], path: filename, sha512 }));
   } else if (resource === `/${filename}`) {
     downloads++;
-    response.setHeader('content-length', installer.length);
-    createReadStream(targetInstaller).pipe(response);
+    // Serve the same bytes used to compute the manifest hash, without rereading the installer.
+    response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': installer.length });
+    response.end(installer);
   } else if (resource.includes('models')) {
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ data: [{ id: 'gpt-test' }] }));
@@ -92,14 +92,35 @@ async function waitFor(action, message, timeout = 60000) {
   throw new Error(message);
 }
 async function waitForUpdateState(expected, message) {
-  const deadline = Date.now() + 60000;
-  while (Date.now() < deadline) {
+  const downloading = expected === 'downloaded';
+  // Large installers can take longer than a minute on a native runner.
+  const timeout = downloading ? 5 * 60_000 : 60_000;
+  const stallTimeout = 90_000;
+  const startedAt = performance.now();
+  let lastProgressAt = startedAt;
+  let progress = 0;
+  let reason = 'deadline exceeded';
+  while (performance.now() - startedAt < timeout) {
     lastUpdateState = await cdp.evaluate('window.handwork.getUpdateState()');
     if (lastUpdateState.status === expected) return;
-    if (['error', 'unavailable'].includes(lastUpdateState.status)) break;
+    if (['error', 'unavailable'].includes(lastUpdateState.status)) {
+      reason = 'updater reported a failure';
+      break;
+    }
+    if (downloading) {
+      const now = performance.now();
+      if (lastUpdateState.status === 'downloading' && lastUpdateState.progress > progress) {
+        progress = lastUpdateState.progress;
+        lastProgressAt = now;
+      } else if (now - lastProgressAt >= stallTimeout) {
+        reason = 'no download progress for 90s';
+        break;
+      }
+    }
     await pause(300);
   }
-  throw new Error(`${message}: ${JSON.stringify(lastUpdateState)} (manifest requests: ${manifestRequests}, installer requests: ${downloads}; see updater.log)`);
+  const elapsed = Math.round((performance.now() - startedAt) / 1000);
+  throw new Error(`${message} (${reason} after ${elapsed}s): ${JSON.stringify(lastUpdateState)} (manifest requests: ${manifestRequests}, installer requests: ${downloads}, installer bytes: ${installer.length}; see updater.log)`);
 }
 async function click(label) {
   await waitFor(() => cdp.evaluate(`[...document.querySelectorAll('button')].some(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} && !button.disabled)`), `Sidebar action unavailable: ${label}`, 15000);
