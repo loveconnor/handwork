@@ -40,20 +40,22 @@ export const CHAT_STATUSES: { id: ChatStatus; label: string; empty: string }[] =
   { id: 'settled', label: 'Settled', empty: 'No settled chats.' },
 ];
 export const DEFAULT_STATUS_TABS: ChatStatus[] = ['needs', 'working', 'active'];
-const ACTIVE_WINDOW_MS = 24 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * A blocked reply (approval, failure, pause) needs the person even while the
  * chat runs; an unread reply needs them only once it has stopped. Open tabs,
- * pins and the last day's chats are active; everything else has settled.
+ * pins and recent chats are active; everything else has settled. A chat can also
+ * be settled by hand, and `settleDays` says how long a quiet one stays: 0 keeps it.
  */
-export function chatStatus(chat: Chat, state: { attention?: Map<string, AttentionKind>; running?: Set<string>; unread?: Set<string>; open?: string[]; now: number }): ChatStatus {
+export function chatStatus(chat: Chat, state: { attention?: Map<string, AttentionKind>; running?: Set<string>; unread?: Set<string>; open?: string[]; now: number; settled?: Set<string>; settleDays?: number }): ChatStatus {
   const flag = state.attention?.get(chat.id);
   if (flag && flag !== 'running') return 'needs';
   if (state.running?.has(chat.id)) return 'working';
   if (state.unread?.has(chat.id)) return 'needs';
-  const updated = Date.parse(chat.updatedAt ?? '');
-  if (chat.pinned || state.open?.includes(chat.id) || (Number.isFinite(updated) && state.now - updated < ACTIVE_WINDOW_MS)) return 'active';
+  if (state.settled?.has(chat.id)) return 'settled';
+  const updated = Date.parse(chat.updatedAt ?? ''), days = state.settleDays ?? 1;
+  if (chat.pinned || state.open?.includes(chat.id) || days === 0 || (Number.isFinite(updated) && state.now - updated < days * DAY_MS)) return 'active';
   return 'settled';
 }
 

@@ -15,6 +15,14 @@ npm run desktop:package
 
 `desktop:dev` launches Electron. `desktop:build` builds its renderer and stages the engine, dictation, and mobile transport. `desktop:package` creates a local application in `release/`. `npm run dev` is the standalone Next.js site, not the desktop app.
 
+## Workspace tools
+
+- **Beside a chat:** a browser for local pages, GitHub pull requests and issues (needs the `gh` CLI, signed in), and side chats. Open them from the ··· menu or the command palette.
+- **Below it:** a terminal drawer, plus one-click project actions. Share actions with a repository in `handwork.json`, or keep them on your computer.
+- **Worktrees:** make one from a project's menu to work on a separate branch without touching your files.
+- **Checkpoints:** every reply in a Git project can be reviewed, undone, or rolled back.
+- **Settings:** shortcuts, MCP connections, scheduled messages (they run only while Handwork is open), worktrees, and usage.
+
 ## Mobile
 
 Keep using the existing Expo app. In Electron, open **Settings → Mobile**, enable mobile access, and choose **Pair phone**. Scan the QR code or copy the pairing link. The desktop and phone share the existing QUIC/mutual-TLS protocol. A small Rust child process provides only transport; Electron owns the workspace, pairing configuration, and OS-encrypted identity. It exits with the desktop and is bundled inside packaged apps.

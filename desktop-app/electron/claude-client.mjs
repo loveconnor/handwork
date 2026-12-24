@@ -19,6 +19,11 @@ const claudeModes = [
   { value: 'bypassPermissions', name: 'Bypass permissions', description: 'Run tools without approval prompts', permissionMode: 'bypassPermissions' },
 ];
 
+/** ACP tool servers in the shape Claude Code's SDK takes. */
+export const claudeServers = servers => Object.fromEntries((servers ?? []).map(server => [server.name, server.url
+  ? { type: server.type, url: server.url, headers: Object.fromEntries(server.headers.map(item => [item.name, item.value])) }
+  : { type: 'stdio', command: server.command, args: server.args, env: Object.fromEntries(server.env.map(item => [item.name, item.value])) }]));
+
 function claudePermissionMode(value) {
   const mode = claudeModes.find(mode => mode.value === value);
   if (!mode) throw new Error('Unknown Claude Code permission mode.');
@@ -174,6 +179,7 @@ export class ClaudeClient extends EventEmitter {
       this.background = params.clientCapabilities?.handwork?.backgroundTask === true;
       this.instructions = params.clientCapabilities?.handwork?.responseInstructions;
     }
+    if (['session/new', 'session/load'].includes(method) && Array.isArray(params.mcpServers)) this.mcpServers = params.mcpServers;
     if (method === 'handwork/providers/list') {
       const [result, connected] = await Promise.all([this.native.request(method, params, options), this.status()]);
       return { ...result, providers: [...result.providers, { id: 'claude', name: 'Claude Code', signIn: 'none', connected, description: 'Runs your installed Claude Code. Authenticate directly in its CLI with your own account, API key, or supported cloud provider; usage is billed by your provider.' }] };
@@ -273,7 +279,7 @@ export class ClaudeClient extends EventEmitter {
     if (this.session.title === 'New chat') this.session.title = content.find(item => item.type === 'text')?.text.slice(0, 100) || 'Claude Code chat';
     this.update({ sessionUpdate: 'session_info_update', title: this.session.title });
     this.save();
-    let completed = false, streamed = false, messageId = randomUUID(), contextUsed, responseModel;
+    let completed = false, streamed = false, messageId = randomUUID(), contextUsed, responseModel, usage;
     try {
       const session = this.session;
       async function* input() { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: session.resume || '' }; }
@@ -283,6 +289,7 @@ export class ClaudeClient extends EventEmitter {
         allowDangerouslySkipPermissions: session.mode === 'bypassPermissions', includePartialMessages: true,
         settingSources: ['user', 'project', 'local'],
         settings: { fastMode: session.fast === true },
+        ...(this.mcpServers?.length ? { mcpServers: claudeServers(this.mcpServers) } : {}),
         env: { ...process.env, PATH: searchDirectories().join(path.delimiter) },
         ...(this.instructions ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: this.instructions } } : {}),
         canUseTool: (name, input, context) => this.permission(name, input, context),
@@ -316,6 +323,8 @@ export class ClaudeClient extends EventEmitter {
         }
         if (message.type === 'assistant' || message.type === 'user') this.save();
         if (message.type === 'result') {
+          const spent = message.usage;
+          if (spent) usage = { inputTokens: spent.input_tokens, outputTokens: spent.output_tokens, cacheReadTokens: spent.cache_read_input_tokens, cacheWriteTokens: spent.cache_creation_input_tokens };
           const modelUsage = message.modelUsage?.[responseModel];
           if (Number.isFinite(contextUsed)) this.update({ sessionUpdate: 'usage_update', used: contextUsed, ...(modelUsage?.contextWindow > 0 ? { size: modelUsage.contextWindow } : {}) });
           if (message.is_error) throw new Error(message.errors?.join('\n') || message.result || 'Claude Code could not finish the response.');
@@ -323,7 +332,7 @@ export class ClaudeClient extends EventEmitter {
         }
       }
       if (!completed && !controller.signal.aborted) throw new Error('Claude Code stopped before completing its response.');
-      return { stopReason: controller.signal.aborted ? 'cancelled' : 'end_turn' };
+      return { stopReason: controller.signal.aborted ? 'cancelled' : 'end_turn', ...(usage ? { usage } : {}) };
     } catch (error) { if (controller.signal.aborted) return { stopReason: 'cancelled' }; throw error; }
     finally { clearTimeout(timer); this.cancelPermissions(); this.activeQuery?.close(); this.activeQuery = null; this.controller = null; this.session.updatedAt = new Date().toISOString(); this.save(); }
   }

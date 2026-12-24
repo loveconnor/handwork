@@ -25,11 +25,13 @@ export const validObjectId = value => typeof value === 'string' && /^[0-9a-f]{7,
 /** Hides credentials embedded in remote URLs. */
 export const redact = text => String(text ?? '').replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, '$1***@');
 
-export function runGit(cwd, args, { input, timeout = READ_TIMEOUT, env = {}, onProgress, maxBuffer = 16 * 1024 * 1024 } = {}) {
+export function runGit(cwd, args, { input, timeout = READ_TIMEOUT, env = {}, onProgress, maxBuffer = 16 * 1024 * 1024, index, raw = false } = {}) {
   return new Promise((resolve, reject) => {
     // System credential helpers and SSH agents still work; Git must never wait on a prompt nobody can see.
     const environment = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_MESSAGES: 'C', GIT_EDITOR: ':', GIT_MERGE_AUTOEDIT: 'no', ...env };
     for (const key of ISOLATED) delete environment[key];
+    // A private index lets Handwork record a working tree without touching what is staged.
+    if (index) environment.GIT_INDEX_FILE = index;
     let child;
     try {
       child = spawn('git', ['--no-pager', '--literal-pathspecs', '-c', 'core.fsmonitor=false', '-c', 'color.ui=false', '-c', 'core.quotePath=false', '-C', cwd, ...args], { env: environment, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -58,7 +60,7 @@ export function runGit(cwd, args, { input, timeout = READ_TIMEOUT, env = {}, onP
     child.on('error', error => finish(error));
     child.on('close', code => {
       if (overflow) { finish(Object.assign(new Error('Git output exceeded the preview limit'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' })); return; }
-      const stdout = Buffer.concat(output).toString('utf8');
+      const stdout = raw ? Buffer.concat(output) : Buffer.concat(output).toString('utf8');
       if (code === 0) finish(null, { stdout, stderr });
       else finish(Object.assign(new Error(stderr.trim().split('\n').at(-1) || `Git exited with status ${code}`), { code: 'EGIT', exitCode: code, stdout, stderr }));
     });

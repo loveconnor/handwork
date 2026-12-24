@@ -1,0 +1,299 @@
+/* Tools that sit beside and below a chat: GitHub, browser, side chat, terminal,
+   worktrees, checkpoints and their settings. Built from loom.css's tokens. */
+
+/* -------------------------------------------------------------------------- */
+/* The side panel's own scrollers                                             */
+/* -------------------------------------------------------------------------- */
+
+.handwork-app.handwork-app .handwork-review-panel:is([data-panel="github"], [data-panel="browser"], [data-panel="side"]) > .handwork-panel-content { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.handwork-gh-page, .handwork-browser, .handwork-side { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.handwork-gh-error { margin: 8px 0; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--hw-danger) 10%, transparent); color: var(--hw-danger); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+:is(.handwork-browser, .handwork-gh-page) > .handwork-gh-error { flex-shrink: 0; margin: 4px 12px 8px; }
+
+/* Rendered Markdown outside the transcript. */
+.handwork-prose { min-width: 0; font-size: 13.5px; line-height: 21px; letter-spacing: -0.006em; overflow-wrap: anywhere; }
+.handwork-prose > :first-child, .handwork-prose > * > :first-child { margin-top: 0; }
+.handwork-prose > :last-child, .handwork-prose > * > :last-child { margin-bottom: 0; }
+.handwork-prose p { margin: 0 0 10px; }
+.handwork-prose :is(h1, h2, h3, h4) { margin: 18px 0 6px; font-size: 14.5px; line-height: 21px; font-weight: 550; letter-spacing: -0.016em; }
+.handwork-prose :is(ul, ol) { margin: 0 0 10px; padding-inline-start: 20px; }
+.handwork-prose ul { list-style: disc; }
+.handwork-prose ol { list-style: decimal; }
+.handwork-prose li { margin: 3px 0; }
+.handwork-prose [data-slot="prose-code-block"] { margin: 10px 0; }
+.handwork-prose [data-slot="prose-code-block"] > div { margin: 0; }
+.handwork-prose-image { font-size: 12.5px; color: var(--hui-color-foreground-base-tertiary); }
+
+/* -------------------------------------------------------------------------- */
+/* GitHub                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/* The panel's title already leaves room above, so its first row sits close. Everything shares one 16px edge. */
+.handwork-app .handwork-gh-page > .handwork-changes-bar { padding: 2px 10px 10px 16px; }
+.handwork-app .handwork-gh-page > .handwork-changes-bar > .handwork-changes-tabs { margin-inline-start: -2px; }
+.handwork-gh-tools { display: flex; align-items: center; gap: 2px; margin-inline-start: auto; }
+.handwork-gh-filter { gap: 4px; font-weight: 450; }
+.handwork-gh-bar { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 8px 8px; }
+.handwork-gh-bar > span { display: flex; gap: 2px; }
+.handwork-gh-scroll { flex: 1; min-height: 0; overflow: hidden auto; padding: 8px 16px 28px; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 10px); mask: linear-gradient(transparent, #000 10px); }
+.handwork-gh-scroll > h3 { margin: 4px 0 10px; font-size: 17px; line-height: 23px; font-weight: 550; letter-spacing: -0.022em; text-wrap: pretty; overflow-wrap: anywhere; }
+.handwork-gh-scroll > h3 > small { font-size: inherit; font-weight: 400; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 14px; font-size: 13px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-meta > code { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11.5px; }
+.handwork-gh-state { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px 0 7px; border-radius: 9px; background: color-mix(in srgb, currentColor 11%, transparent); font-size: 12.5px; font-weight: 500; }
+.handwork-gh-state > svg { width: 13px; height: 13px; }
+.handwork-gh-page [data-state="open"] { color: var(--hw-success); }
+.handwork-gh-page [data-state="merged"] { color: var(--hw-info); }
+.handwork-gh-page [data-state="closed"] { color: var(--hw-danger); }
+.handwork-gh-page [data-state="draft"] { color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-label { padding: 2px 8px; border-radius: 8px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--tray-line); font-size: 12px; }
+.handwork-gh-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.handwork-app .handwork-gh-tabs { display: flex; width: fit-content; gap: 2px; margin-bottom: 14px; padding: 3px; border: 0; border-radius: 13px; background: var(--tray); }
+.handwork-app .handwork-gh-tabs > button { height: 28px; padding: 0 11px; gap: 7px; border-radius: 10px; font-size: 13px; }
+.handwork-app .handwork-gh-tabs > button[aria-selected="true"] { background: var(--key); box-shadow: var(--key-shadow); }
+.handwork-app .handwork-gh-tabs > button::after { display: none; }
+.handwork-app .handwork-gh-tabs .handwork-changes-tab-count { min-width: 0; padding: 0; background: none; font-size: 11.5px; }
+
+.handwork-gh-fold { margin-bottom: 8px; border-radius: 14px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--tray-line); }
+.handwork-gh-fold > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: 14px; font-size: 13px; list-style: none; cursor: default; }
+.handwork-gh-fold > summary::-webkit-details-marker { display: none; }
+.handwork-gh-fold > summary > svg:last-child { width: 14px; height: 14px; margin-inline-start: auto; opacity: 0.6; transition: transform 160ms ease; }
+.handwork-gh-fold[open] > summary > svg:last-child { transform: rotate(180deg); }
+.handwork-gh-fold > ul { margin: 0; padding: 0 5px 6px; list-style: none; }
+.handwork-gh-fold li > button, .handwork-gh-commit { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 30px; padding: 3px 8px; border-radius: 9px; font-size: 12.5px; text-align: left; }
+.handwork-gh-fold li > button:not(:disabled):hover { background: var(--hw-hover); }
+.handwork-gh-fold li span:last-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handwork-gh-fold li small { font-size: 12px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-fold li i { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-fold li i[data-state="passed"] { background: var(--hw-success); }
+.handwork-gh-fold li i[data-state="failed"] { background: var(--hw-danger); }
+.handwork-gh-fold li i[data-state="pending"] { background: var(--hw-warning); }
+.handwork-gh-commit > code { font-family: var(--mono); font-size: 11.5px; color: var(--hui-color-foreground-base-tertiary); }
+
+/* Folded long text fades out over a button that opens it. */
+.handwork-gh-body[data-folded] > div:first-child { max-height: 168px; overflow: hidden; -webkit-mask: linear-gradient(#000 calc(100% - 64px), transparent); mask: linear-gradient(#000 calc(100% - 64px), transparent); }
+.handwork-gh-body[data-main][data-folded] > div:first-child { max-height: 420px; }
+.handwork-gh-body > [data-slot="button"] { margin: 4px 0 0 -8px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-fold + .handwork-gh-body { margin-top: 18px; }
+
+.handwork-gh-activity { margin: 18px 0 0; padding: 0; list-style: none; }
+.handwork-gh-activity > li { padding: 12px 0; border-top: 1px solid var(--tray-line); }
+.handwork-gh-byline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; margin: 0 0 5px; font-size: 13px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-byline > strong { font-weight: 550; color: var(--hui-color-foreground-base-primary); }
+.handwork-gh-byline > span { margin-inline-start: auto; font-size: 12px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-reply { display: grid; gap: 8px; margin-top: 12px; }
+.handwork-gh-reply > div:last-child { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.handwork-gh-files { margin: 0; padding: 0; list-style: none; border-radius: 14px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--tray-line); overflow: hidden; }
+.handwork-gh-files:empty { display: none; }
+.handwork-gh-files > li + li { border-top: 1px solid var(--tray-line); }
+.handwork-gh-file { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 38px; padding: 0 12px 0 9px; font-size: 13px; text-align: left; }
+.handwork-gh-file:hover { background: var(--hw-hover); }
+.handwork-gh-file > svg { flex-shrink: 0; width: 14px; height: 14px; opacity: 0.6; transform: rotate(-90deg); transition: transform 160ms ease; }
+.handwork-gh-file[aria-expanded="true"] > svg { transform: none; }
+.handwork-gh-file > span:nth-child(2) { flex-shrink: 0; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handwork-gh-file > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-file > em { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-style: normal; color: var(--hw-info); }
+.handwork-gh-file > em > svg { width: 12px; height: 12px; }
+.handwork-gh-file > .handwork-change-counts { margin-inline-start: auto; }
+.handwork-gh-diff { max-height: 460px; overflow: auto; border-top: 1px solid var(--tray-line); background: var(--page, var(--hw-panel)); }
+.handwork-gh-diff > .handwork-gh-activity { margin: 0; padding: 0 12px; }
+.handwork-gh-diff > .handwork-gh-activity > li:first-child { border-top: 0; }
+
+.handwork-gh-form { display: flex; flex-direction: column; gap: 14px; }
+.handwork-gh-form > h3, .handwork-gh-form > .handwork-gh-hint { margin: 0; }
+.handwork-gh-form > label:not(.handwork-gh-check), .handwork-form-fields > label:not(.handwork-gh-check) { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
+.handwork-gh-hint { font-size: 13px; line-height: 19px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-check, .handwork-chat-dialog label.handwork-gh-check { display: flex; align-items: flex-start; gap: 9px; font-size: 13.5px; line-height: 20px; }
+.handwork-gh-check > [role="checkbox"] { flex-shrink: 0; margin-top: 2px; }
+.handwork-gh-check code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+
+.handwork-gh-own { margin-bottom: 14px; padding: 4px; border-radius: 18px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--tray-line); }
+.handwork-gh-own > p { margin: 0; padding: 7px 10px 3px; font-size: 12.5px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-gh-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; transition: background-color 120ms ease; }
+.handwork-gh-row:hover { background: var(--hw-hover); }
+.handwork-gh-row > svg { flex-shrink: 0; width: 15px; height: 15px; margin-top: 3px; }
+.handwork-gh-row > span:nth-child(2) { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.handwork-gh-row strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13.5px; line-height: 19px; font-weight: 500; letter-spacing: -0.012em; overflow-wrap: anywhere; }
+.handwork-gh-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 17px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-gh-list { margin-inline: -10px; }
+.handwork-gh-checks { flex-shrink: 0; display: grid; place-items: center; height: 20px; opacity: 0.85; }
+.handwork-gh-checks > svg { width: 14px; height: 14px; }
+.handwork-gh-checks[data-kind="passed"] { color: var(--hw-success); }
+.handwork-gh-checks[data-kind="failed"] { color: var(--hw-danger); }
+.handwork-gh-checks[data-kind="pending"] { color: var(--hw-warning); }
+
+/* -------------------------------------------------------------------------- */
+/* Browser                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.handwork-browser-tabs, .handwork-drawer-tabs { display: flex; align-items: center; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.handwork-browser-tabs { flex-shrink: 0; padding: 2px 10px 6px 12px; }
+.handwork-browser-tab { display: flex; flex: 0 1 190px; align-items: center; min-width: 72px; height: 30px; padding-inline-end: 3px; border-radius: 10px; font-size: 13px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-browser-tab:hover { background: var(--hw-hover); }
+.handwork-browser-tab[data-active] { background: var(--key); box-shadow: var(--key-shadow); color: var(--hui-color-foreground-base-primary); }
+.handwork-browser-tab[data-ended] { opacity: 0.6; }
+.handwork-browser-tab > button:first-child { flex: 1; min-width: 0; height: 100%; padding-inline: 10px 4px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; border-radius: 10px; }
+.handwork-browser-tab > button:first-child > svg { display: inline; width: 13px; height: 13px; margin-inline-end: 6px; vertical-align: -2px; opacity: 0.7; }
+.handwork-browser-tab > button:last-child { display: grid; flex-shrink: 0; place-items: center; width: 22px; height: 22px; border-radius: 7px; opacity: 0; }
+.handwork-browser-tab:is(:hover, [data-active], :focus-within) > button:last-child { opacity: 0.6; }
+.handwork-browser-tab > button:last-child:hover { background: var(--hw-hover); opacity: 1; }
+.handwork-browser-tab > button:last-child > svg { width: 12px; height: 12px; }
+.handwork-browser-bar { display: flex; flex-shrink: 0; align-items: center; gap: 1px; padding: 2px 10px 10px; }
+.handwork-browser-bar input { height: 32px; font-size: 13px; }
+.handwork-browser-bar > :is([data-slot="input-control"], input) { min-height: 32px; height: 32px; border-radius: 11px; }
+.handwork-browser-bar > :is([data-slot="input-control"], [data-slot="input"]) { flex: 1; min-width: 60px; margin-inline: 4px; }
+.handwork-browser-bar [aria-pressed="true"] { background: var(--sea); color: var(--on-sea); }
+/* The page itself is a native view laid over this box. */
+.handwork-browser-page { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--sheet-line, var(--tray-line)); }
+.handwork-browser-targets { width: min(100%, 280px); margin-top: 22px; padding: 4px; border-radius: 16px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--tray-line); text-align: left; }
+.handwork-browser-targets > small { display: block; padding: 6px 10px 4px; font-size: 12px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-browser-targets > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border-radius: 12px; font-size: 13px; color: var(--hui-color-foreground-base-primary); transition: background-color 120ms ease; }
+.handwork-browser-targets > button:hover { background: var(--hw-hover); }
+.handwork-browser-targets > button > span { flex: 1; text-align: start; font-variant-numeric: tabular-nums; }
+.handwork-browser-targets > button > small { font-size: 12px; color: var(--hui-color-foreground-base-tertiary); }
+.handwork-browser-targets > button > svg { width: 13px; height: 13px; margin: 0; opacity: 0.35; transition: opacity 140ms ease, transform 200ms var(--ease-out); }
+.handwork-browser-targets > button:is(:hover, :focus-visible) > svg { opacity: 0.8; transform: translateX(2px); }
+.handwork-browser .handwork-changes-clean > span, .handwork-side .handwork-changes-clean > span { max-width: 32ch; text-wrap: balance; font-size: 12.5px; line-height: 18px; }
+
+/* -------------------------------------------------------------------------- */
+/* Side chat                                                                  */
+/* -------------------------------------------------------------------------- */
+
+.handwork-side-bar { display: flex; flex-shrink: 0; justify-content: space-between; gap: 6px; padding: 0 8px 4px; }
+.handwork-side-bar > [data-slot="button"] { color: var(--hui-color-foreground-base-secondary); }
+.handwork-side-bar > [data-slot="button"]:hover { color: var(--hui-color-foreground-base-primary); }
+.handwork-side-log { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; overflow: hidden auto; padding: 10px 16px 18px; scrollbar-width: thin; }
+.handwork-side-log > * { flex-shrink: 0; }
+.handwork-side-log > .handwork-changes-clean { flex: 1; }
+.handwork-side-question { align-self: flex-end; max-width: 88%; margin: 0; padding: 8px 13px; border-radius: 16px 16px 5px; background: var(--key); box-shadow: var(--key-shadow); font-size: 13.5px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.handwork-side-status { margin: 0; font-size: 13px; color: var(--hui-color-foreground-base-secondary); }
+/* The composer's own cloth, at the panel's size. */
+.handwork-app .handwork-side-form { position: relative; display: flex; align-items: flex-end; flex-shrink: 0; gap: 8px; margin: 0 12px 12px; padding: 7px 7px 7px 15px; border-radius: 21px; background: var(--ink); box-shadow: var(--ink-edge); }
+.handwork-app .handwork-side-form textarea { flex: 1; field-sizing: content; min-height: 30px; max-height: 160px; padding: 5px 0 4px; border: 0; border-radius: 0; outline: none; resize: none; background: none; box-shadow: none; font-size: 14px; line-height: 21px; letter-spacing: -0.01em; color: #f4f4f5; caret-color: #fff; scrollbar-width: none; }
+.handwork-app .handwork-side-form textarea::placeholder { color: #94949a; }
+.handwork-app .handwork-side-form > [data-slot="button"] { flex-shrink: 0; width: 30px; min-width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--sea-gloss); color: var(--on-sea); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4); transition: transform 320ms var(--ease-spring); }
+.handwork-app .handwork-side-form > [data-slot="button"]:not(:disabled):hover { transform: scale(1.06); }
+.handwork-app .handwork-side-form > [data-slot="button"]:disabled { background: rgb(255 255 255 / 0.09); color: #85858b; box-shadow: none; opacity: 1; }
+
+/* -------------------------------------------------------------------------- */
+/* Terminal drawer                                                            */
+/* -------------------------------------------------------------------------- */
+
+.handwork-app .handwork-drawer { position: relative; z-index: 2; display: flex; flex: 0 0 var(--handwork-drawer-height, 260px); flex-direction: column; min-height: 120px; max-height: 70%; background: var(--hw-panel); box-shadow: 0 -1px 0 var(--tray-line); }
+.handwork-drawer-resize { position: absolute; inset: -4px 0 auto; height: 8px; }
+.handwork-drawer-resize::after { inset: 3px 0 auto; height: 2px; }
+.handwork-drawer > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 10px 0 8px; }
+.handwork-drawer-tabs { padding: 2px; }
+.handwork-drawer-body { position: relative; display: flex; flex: 1; min-height: 0; padding: 2px 8px 10px 18px; overflow: hidden; }
+.handwork-drawer-body > * { flex: 1; min-width: 0; min-height: 0; }
+
+/* -------------------------------------------------------------------------- */
+/* Header, dialogs, selection                                                 */
+/* -------------------------------------------------------------------------- */
+
+.handwork-app .handwork-run { display: flex; align-items: center; min-width: 0; }
+.handwork-app .handwork-run > button { height: 30px; min-height: 30px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--on-soft); font-size: 13px; font-weight: 450; }
+.handwork-app .handwork-run > button:first-child { max-width: 150px; padding: 0 5px 0 10px; border-radius: 10px 6px 6px 10px; gap: 6px; }
+.handwork-app .handwork-run > button:last-of-type { width: 22px; min-width: 22px; border-radius: 6px 10px 10px 6px; }
+.handwork-app .handwork-run > button:is(:hover, [aria-expanded="true"]) { background: var(--on-hover); color: var(--on); }
+@container hw-workspace (max-width: 760px) { .handwork-app .handwork-run { display: none; } }
+
+.handwork-form-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.handwork-form-fields > .handwork-dialog-slip > code { overflow-wrap: anywhere; white-space: normal; }
+.handwork-form-dialog form { display: contents; }
+.handwork-form-mono, .handwork-form-mono :is(input, textarea) { font-family: var(--mono); font-size: 13px; }
+.handwork-form-fields .handwork-gh-error, .handwork-form-fields .handwork-settings-note { margin: 0; }
+.handwork-checkpoint.handwork-checkpoint:is([data-mode="review"], [data-mode="reply"]) { width: min(720px, calc(100vw - 48px)); }
+.handwork-checkpoint .handwork-gh-files { max-height: min(460px, 48vh); overflow-y: auto; }
+
+.handwork-selection-menu { position: fixed; z-index: 60; display: flex; gap: 1px; padding: 3px; border-radius: 13px; background: var(--hw-panel); box-shadow: var(--hw-pop-shadow); transform: translate(-50%, calc(-100% - 8px)); animation: handwork-selection-in 140ms ease both; }
+.handwork-selection-menu > button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+.handwork-selection-menu > button:hover { background: var(--hw-hover); }
+.handwork-selection-menu svg { width: 13px; height: 13px; opacity: 0.7; }
+@keyframes handwork-selection-in { from { opacity: 0; } }
+
+/* Review notes left on a line of a diff. They keep to the visible width while long lines scroll under them. */
+.handwork-recorded-edit { container-type: inline-size; }
+.handwork-diff-code:has(> .handwork-diff-add-note) { position: relative; }
+.handwork-diff-add-note { position: absolute; top: 1px; left: -20px; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--sea); color: var(--on-sea); opacity: 0; }
+.handwork-diff-line:hover .handwork-diff-add-note, .handwork-diff-add-note:focus-visible { opacity: 1; }
+.handwork-diff-note { grid-column: 1 / -1; position: sticky; left: 0; box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; width: min(560px, calc(100cqw - 20px)); margin: 6px 10px; padding: 8px 8px 8px 12px; border-radius: 13px; background: var(--key); box-shadow: var(--key-shadow); font-family: var(--hui-font-sans, inherit); white-space: normal; }
+.handwork-diff-note > p { flex: 1; margin: 0; padding: 4px 0; font-family: var(--font-sans, system-ui); font-size: 13px; line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.handwork-diff-note[data-editing] { display: grid; font-family: var(--font-sans, system-ui); }
+
+/* -------------------------------------------------------------------------- */
+/* Transcript and composer                                                    */
+/* -------------------------------------------------------------------------- */
+
+.handwork-transcript .handwork-response-work:empty { display: none; }
+.handwork-response-files-undo { display: inline-flex; gap: 2px; margin-inline-start: auto; }
+.handwork-app .handwork-composer [data-slot="prompt-bar-input"][data-suggested]::placeholder { color: #b9b9c0; }
+
+/* -------------------------------------------------------------------------- */
+/* Settings                                                                   */
+/* -------------------------------------------------------------------------- */
+
+.handwork-settings-form { display: grid; gap: 16px; margin: 10px 0; padding: 18px; border-radius: 16px; background: var(--tray); }
+.handwork-settings-form > :is(label, div:not(.handwork-settings-buttons, .handwork-settings-days)) { display: grid; justify-items: start; gap: 6px; font-size: 13px; font-weight: 500; }
+.handwork-settings-form > label > * { width: 100%; }
+.handwork-settings-form > .handwork-settings-note { margin: -4px 0 0; }
+.handwork-settings-form > .handwork-settings-buttons { display: flex; justify-content: flex-end; gap: 8px; margin: 0; }
+.handwork-settings-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 400; }
+.handwork-settings-days { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
+.handwork-settings-days > label { display: flex; align-items: center; gap: 7px; }
+.handwork-key-record { min-width: 84px; justify-content: center; }
+.handwork-app .handwork-settings-page .handwork-setting-control > .handwork-key-record.handwork-key-record[data-recording] { border-color: transparent; background: var(--sea); color: var(--on-sea); box-shadow: none; }
+.handwork-key-problem { color: var(--hw-danger); }
+.handwork-text-link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+.handwork-text-link:hover { color: var(--hui-color-foreground-base-primary); text-decoration-color: currentColor; }
+
+.handwork-usage-totals { display: grid; grid-template-columns: repeat(4, 1fr); margin: 10px 0 20px; padding: 16px 0; border-radius: 16px; background: var(--tray); }
+.handwork-usage-totals > div { padding: 0 18px; }
+.handwork-usage-totals > div + div { border-inline-start: 1px solid var(--tray-line); }
+.handwork-usage-totals dt { font-size: 12.5px; color: var(--hui-color-foreground-base-secondary); }
+.handwork-usage-totals dd { margin: 2px 0 0; font-size: 21px; line-height: 27px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.handwork-usage-days { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: 1fr; gap: 3px; margin-bottom: 22px; }
+.handwork-usage-days > i { aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--hui-color-foreground-base-primary) 6%, transparent); }
+.handwork-usage-days > i[data-level="1"] { background: color-mix(in oklab, var(--sea) 32%, var(--hw-panel)); }
+.handwork-usage-days > i[data-level="2"] { background: color-mix(in oklab, var(--sea) 54%, var(--hw-panel)); }
+.handwork-usage-days > i[data-level="3"] { background: color-mix(in oklab, var(--sea) 77%, var(--hw-panel)); }
+.handwork-usage-days > i[data-level="4"] { background: var(--sea); }
+.handwork-usage-shares { margin: 0 0 22px; padding: 4px 18px; border-radius: 16px; background: var(--tray); list-style: none; }
+.handwork-usage-shares > li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) auto minmax(118px, auto); align-items: center; gap: 14px; min-height: 40px; font-size: 13px; }
+.handwork-usage-shares > li + li { border-top: 1px solid var(--tray-line); }
+.handwork-usage-shares span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.handwork-usage-shares i { height: 6px; border-radius: 3px; background: linear-gradient(var(--sea), var(--sea)) no-repeat 0 / calc(var(--share) * 100%) 100%, color-mix(in srgb, var(--hui-color-foreground-base-primary) 6%, transparent); }
+.handwork-usage-shares b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.handwork-usage-shares small { font-size: 12px; text-align: right; color: var(--hui-color-foreground-base-tertiary); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .handwork-usage-totals { grid-template-columns: repeat(2, 1fr); gap: 14px 0; }
+  .handwork-usage-totals > div:nth-child(3) { border-inline-start: 0; }
+  .handwork-usage-shares > li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0; }
+  .handwork-usage-shares i { grid-row: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handwork-selection-menu { animation: none; }
+  .handwork-gh-file > svg, .handwork-gh-fold > summary > svg:last-child { transition: none; }
+}
+.handwork-transcript .handwork-response-files-head:has(> .handwork-response-files-undo) { justify-content: flex-start; gap: 10px; }
+.handwork-transcript .handwork-response-files-undo + * { margin-inline-start: 0; }
+
+.handwork-app .handwork-settings-form textarea { min-height: 84px; height: 84px; margin: 0; border-radius: 12px; resize: vertical; }
+/* Forms in settings use the same keys as the rows around them. */
+.handwork-app .handwork-settings-page .handwork-settings-form [data-slot="select-trigger"] { height: 36px; min-height: 36px; padding: 0 10px 0 13px; border: 0; border-radius: 10px; background: var(--key); box-shadow: var(--key-shadow); }
+.handwork-app .handwork-settings-page .handwork-settings-form [data-slot="select-trigger"]:not([data-disabled]):is(:hover, [data-popup-open]) { background: var(--key-hover); }
+.handwork-app .handwork-settings-inline [data-slot="input-control"] { width: auto; }
+.handwork-form-dialog [data-slot="select-trigger"] { height: 36px; min-height: 36px; border-radius: 12px; }
+:is([data-slot="menu-popup"]:not(.handwork-model-options, .handwork-permission-options), [data-slot="menu-sub-content"]) [data-slot="menu-sub-trigger"] { gap: 11px; }
+
+/* Plain buttons in these tools get the app's focus ring, not the browser's. */
+:is(.handwork-gh-page, .handwork-browser, .handwork-side, .handwork-drawer, .handwork-checkpoint, .handwork-form-dialog, .handwork-selection-menu, .handwork-settings-page) :is(button:not([data-slot]), summary, a):focus-visible { outline: 2px solid color-mix(in srgb, var(--sea) 75%, transparent); outline-offset: -2px; }
+
+/* Chats and projects in the @ list are names, not code. */
+.handwork-app .handwork-composer [data-slot="prompt-bar-suggestions"] [role="option"]:is([data-kind="chat"], [data-kind="project"]) > span:nth-child(2) { font-family: inherit; letter-spacing: -0.006em; }
+
+/* Room for task-list checkboxes, which hang outside their line and would be cut by a folded body. */
+.handwork-prose li:has(> input[type="checkbox"], > p > input[type="checkbox"], > [role="checkbox"]) { list-style: none; }
+.handwork-gh-body > div:first-child { margin-inline-start: -4px; padding-inline-start: 4px; }

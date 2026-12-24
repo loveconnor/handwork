@@ -1,7 +1,7 @@
 "use client";
 
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import HandworkInteractiveView from './HandworkInteractiveView';
 import { ChatMessage } from '@/components/ui/chat-thread';
 import { Markdown } from 'honestui/ai/markdown';
@@ -12,8 +12,11 @@ import { ThinkingState, ThinkingText } from 'honestui/ai/thinking-state';
 import { ToolChips, type ToolCall } from 'honestui/ai/tool-chips';
 import { StreamingText, StreamingCitation } from 'honestui/ai/streaming-text';
 import { HandworkFileLeaf, HandworkFileName } from '@/components/site/HandworkFileLeaf';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, RotateCcw, FileText, FileImage, FileCode, FolderOpen, ExternalLink } from 'honestui/icons';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, RotateCcw, FileText, FileImage, FileCode, FolderOpen, ExternalLink, GitFork, Undo2, Volume2, Square, History } from 'honestui/icons';
 import { Button } from '@/components/ui/button';
+import type { Checkpoint, ToolDisplay } from '@/lib/desktop-api';
+import type { CheckpointRequest } from '@/components/site/HandworkCheckpoints';
+import { speak } from '@/lib/speak';
 import type { Entry, EntryAttachment } from '@/lib/desktop-state';
 import type { FileTarget } from '@/components/site/HandworkFileViewer';
 import { revealLabel } from '@/components/site/HandworkFileViewer';
@@ -82,7 +85,21 @@ function VersionSwitcher({ version }: { version: MessageVersion }) {
   </div>;
 }
 
-function MessageActions({ text, user = false, onRetry, version }: { text: string; user?: boolean; onRetry?: () => void; version?: MessageVersion }) {
+/** Reads a reply with the system's voice; pressing it again stops. */
+function ReadAloud({ text }: { text: string }) {
+  const [stop, setStop] = useState<() => void>();
+  const current = useRef(stop);
+  current.current = stop;
+  useEffect(() => () => current.current?.(), []);
+  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+  return <Button variant="link" size="icon-sm" aria-label={stop ? 'Stop reading' : 'Read aloud'} title={stop ? 'Stop reading' : 'Read aloud'} aria-pressed={!!stop} onClick={() => {
+    if (stop) { stop(); return; }
+    const end = speak(text, () => setStop(undefined));
+    setStop(() => end);
+  }}>{stop ? <Square aria-hidden /> : <Volume2 aria-hidden />}</Button>;
+}
+
+function MessageActions({ text, user = false, onRetry, version, onFork, onRestore }: { text: string; user?: boolean; onRetry?: () => void; version?: MessageVersion; onFork?: () => void; onRestore?: () => void }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => { if (state === 'idle') return; const timer = setTimeout(() => setState('idle'), 2000); return () => clearTimeout(timer); }, [state]);
   const label = user ? 'Copy message' : 'Copy reply';
@@ -92,6 +109,9 @@ function MessageActions({ text, user = false, onRetry, version }: { text: string
       void navigator.clipboard.writeText(text).then(() => setState('copied')).catch(() => setState('failed'));
     }}>{state === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}</Button>
     {onRetry && <Button variant="link" size="icon-sm" aria-label="Try again" title="Try again. The current reply is kept as a separate chat." onClick={onRetry}><RotateCcw aria-hidden /></Button>}
+    {!user && <ReadAloud text={text} />}
+    {onFork && <Button variant="link" size="icon-sm" aria-label="Continue in a new chat" title="Continue from here in a new chat" onClick={onFork}><GitFork aria-hidden /></Button>}
+    {onRestore && <Button variant="link" size="icon-sm" aria-label="Restore files to before this message" title="Restore files to before this message" onClick={onRestore}><History aria-hidden /></Button>}
     {/* Read aloud only: the check mark is the visible confirmation, so an empty status never holds a gap open in the row. */}
     <span role="status" className="sr-only">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed. Select the text to copy it.' : ''}</span>
   </div>;
@@ -136,18 +156,20 @@ export function turnFiles(entries: Entry[]): TurnFile[] {
  * line counts. A row opens to the diff in place; the file itself is a click away.
  * The activity above keeps the steps; it no longer repeats the files.
  */
-function ResponseFiles({ files, workspace, onOpenFile, onRevealFile }: { files: TurnFile[]; workspace?: string; onOpenFile: (file: FileTarget) => void; onRevealFile: (target: string) => void }) {
+function ResponseFiles({ files, workspace, onOpenFile, onRevealFile, checkpoint, onCheckpoint }: { checkpoint?: Checkpoint; onCheckpoint?: (request: CheckpointRequest) => void; files: TurnFile[]; workspace?: string; onOpenFile: (file: FileTarget) => void; onRevealFile: (target: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState<string>();
   const shown = expanded ? files : files.slice(0, 4);
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const removed = files.reduce((sum, file) => sum + file.removed, 0);
   return <section className="handwork-response-files" aria-label="Files changed in this response">
-    {files.length > 1 && <header className="handwork-response-files-head">
-      <span>{files.length} files changed</span>
-      <span className="handwork-response-file-counts" aria-label={`${added} lines added, ${removed} removed`}>{added > 0 && <span data-tone="add">+{added}</span>}{removed > 0 && <span data-tone="del">−{removed}</span>}</span>
+    {(files.length > 1 || (checkpoint && onCheckpoint)) && <header className="handwork-response-files-head">
+      {/* The checkpoint also counts files that commands changed, which the steps can't show. */}
+      <span>{checkpoint && files.length > 0 && checkpoint.files > files.length ? `${checkpoint.files} files changed, some by commands` : `${files.length || checkpoint?.files} ${(files.length || checkpoint?.files) === 1 ? 'file' : 'files'} changed`}</span>
+      {checkpoint && onCheckpoint && <span className="handwork-response-files-undo"><Button variant="ghost" size="xs" onClick={() => onCheckpoint({ checkpoint, mode: 'review' })}>Review</Button><Button variant="ghost" size="xs" onClick={() => onCheckpoint({ checkpoint, mode: 'reply' })}><Undo2 aria-hidden />Undo</Button></span>}
+      <span className="handwork-response-file-counts" aria-label={`${checkpoint?.added ?? added} lines added, ${checkpoint?.removed ?? removed} removed`}>{(checkpoint?.added ?? added) > 0 && <span data-tone="add">+{checkpoint?.added ?? added}</span>}{(checkpoint?.removed ?? removed) > 0 && <span data-tone="del">−{checkpoint?.removed ?? removed}</span>}</span>
     </header>}
-    <ul>
+    {files.length > 0 && <ul>
       {shown.map(file => {
         const Icon = fileIcon(file.path);
         const name = fileName(file.path);
@@ -176,7 +198,7 @@ function ResponseFiles({ files, workspace, onOpenFile, onRevealFile }: { files: 
           </div>}
         </li>;
       })}
-    </ul>
+    </ul>}
     {files.length > 4 && <Button variant="ghost" size="sm" className="handwork-response-files-more" onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer' : `Show ${files.length - 4} more`}</Button>}
   </section>;
 }
@@ -185,7 +207,10 @@ export function ThoughtText({ text, streaming = false }: { text: string; streami
   return <ThinkingText><Markdown className="handwork-thought-prose" syntaxHighlighting syntaxPalette="violet" isStreaming={streaming} remarkPlugins={mathPlugins.remarkPlugins} rehypePlugins={mathPlugins.rehypePlugins}>{prepareMath(text, streaming)}</Markdown></ThinkingText>;
 }
 
-function ResponseActivity({ entries, active }: { entries: Entry[]; active: boolean }) {
+function ResponseActivity({ entries: all, active, display }: { entries: Entry[]; active: boolean; display: ToolDisplay }) {
+  // Work in progress always shows, so a long step never looks like nothing is happening.
+  const entries = active || display === 'all' ? all : display === 'problems' ? all.filter(entry => entry.kind === 'tool' && entry.status === 'failed') : [];
+  if (!entries.length) return null;
   const tools = entries.filter(entry => entry.kind === 'tool');
   const running = tools.findLast(entry => entry.status !== 'completed' && entry.status !== 'failed');
   const steps = tools.length || entries.length;
@@ -211,7 +236,12 @@ function ResponseActivity({ entries, active }: { entries: Entry[]; active: boole
   </details>;
 }
 
-export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRetry, versionFor, onOpenFile, onRevealFile, workspace, recovery, canContinue, onContinue, continuationDisabled }: {
+export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRetry, versionFor, onOpenFile, onRevealFile, workspace, recovery, canContinue, onContinue, continuationDisabled, display = 'all', checkpoints, onCheckpoint, onFork }: {
+  display?: ToolDisplay;
+  /** What each user turn changed on disk, by turn number. */
+  checkpoints?: Map<number, Checkpoint>; onCheckpoint?: (request: CheckpointRequest) => void;
+  /** Starts a new chat that knows everything up to the reply to this turn. */
+  onFork?: (turn: number) => void;
   entries: Entry[]; busy: boolean; onSend: (text: string) => Promise<void>; onEdit: (id: string, text: string) => Promise<void>;
   /** Offered on the latest reply when it can be regenerated. */
   onRetry?: () => void;
@@ -229,24 +259,28 @@ export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRe
   // Each finished turn lists the files it changed once, at its end: inside its
   // last reply when it closes on one, otherwise after its last block.
   const filesAt = new Map<number, TurnFile[]>();
-  let turnStart = 0;
+  const turnAt: number[] = [];
+  let turnStart = 0, currentTurn = -1;
   blocks.forEach((block, index) => {
     const next = blocks[index + 1];
+    if (block.kind === 'entry' && block.entry.kind === 'user') currentTurn = turns.get(block.entry.id) ?? currentTurn;
+    turnAt[index] = currentTurn;
     if (next && !(next.kind === 'entry' && next.entry.kind === 'user')) return;
     const live = busy && !next;
     const files = live ? [] : turnFiles(blocks.slice(turnStart, index + 1).flatMap(item => item.kind === 'activity' ? item.entries : []));
-    if (files.length) filesAt.set(index, files);
+    if (files.length || (!live && checkpoints?.get(currentTurn)?.files)) filesAt.set(index, files);
     turnStart = index + 1;
   });
   const changedFiles = (index: number) => {
     const files = filesAt.get(index);
-    return files ? <ResponseFiles files={files} workspace={workspace} onOpenFile={onOpenFile} onRevealFile={onRevealFile} /> : null;
+    const made = checkpoints?.get(turnAt[index]);
+    return files && display !== 'zen' ? <ResponseFiles checkpoint={made?.files ? made : undefined} onCheckpoint={busy ? undefined : onCheckpoint} files={files} workspace={workspace} onOpenFile={onOpenFile} onRevealFile={onRevealFile} /> : null;
   };
   return <div className="handwork-transcript">
     {blocks.map((block, index) => {
       const streaming = busy && index === blocks.length - 1;
       if (block.kind === 'activity') return <div key={`activity-${block.entries[0].id}`} className="handwork-response-work">
-        <ResponseActivity entries={block.entries} active={block.active} />
+        <ResponseActivity entries={block.entries} active={block.active} display={display} />
         {changedFiles(index)}
       </div>;
       const entry = block.entry;
@@ -258,7 +292,7 @@ export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRe
       const submission = entry.kind === 'user' ? actionSubmission(entry.text) : null;
       const userText = submission ? `${submission.message}\n\n${submission.fields.map(field => `${field.label}: ${field.value}`).join('\n')}` : entry.text;
       const generatedSource = entry.kind === 'assistant' ? bareGenuiSource(entry.text) : null;
-      if (entry.kind === 'reasoning') return <ThinkingState key={entry.id} status={streaming ? 'running' : 'done'} label={streaming ? 'Thinking' : 'Thought'}><ThoughtText text={entry.text} streaming={streaming} /></ThinkingState>;
+      if (entry.kind === 'reasoning') return display === 'zen' && !streaming ? null : <ThinkingState key={entry.id} status={streaming ? 'running' : 'done'} label={streaming ? 'Thinking' : 'Thought'}><ThoughtText text={entry.text} streaming={streaming} /></ThinkingState>;
       const files: ReactNode = entry.kind === 'assistant' ? changedFiles(index) : null;
       return <div key={entry.id} data-slot="message" data-from={entry.kind === 'user' ? 'user' : 'assistant'} data-voice={entry.kind === 'user' && !submission ? entry.text.length <= 110 && !entry.text.includes('\n') ? 'headline' : 'quiet' : undefined}>
         {/* Files sit above the bubble, so the bubble only wraps the words. */}
@@ -267,7 +301,7 @@ export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRe
         editText={entry.kind === 'user' && !entry.attachments?.length && !busy ? userText : undefined}
         onEdit={entry.kind === 'user' && !entry.attachments?.length && !busy ? edited => onEdit(entry.id, edited) : undefined}
         labels={{ resend: 'Save & regenerate', editError: 'The message could not be regenerated. Your edit is preserved. Try again.' }}
-        footer={entry.kind === 'user' ? <MessageActions text={userText} user version={versionFor?.(turns.get(entry.id) ?? -1)} /> : undefined}
+        footer={entry.kind === 'user' ? <MessageActions text={userText} user version={versionFor?.(turns.get(entry.id) ?? -1)} onRestore={!busy && onCheckpoint && checkpoints?.has(turnAt[index]) ? () => onCheckpoint({ checkpoint: checkpoints.get(turnAt[index])!, mode: 'before' }) : undefined} /> : undefined}
 >
         {entry.kind === 'user' ? <div data-slot="message-content" className="handwork-user-text">{submission ? <div className="handwork-submission">
           <p>{submission.message}</p>
@@ -278,7 +312,7 @@ export default function HandworkTranscript({ entries, busy, onSend, onEdit, onRe
           <div data-slot="message-content">{generatedSource ? <HandworkInteractiveView source={generatedSource} streaming={streaming} onSend={onSend} /> : <AssistantReply text={entry.text} streaming={streaming} onSend={onSend} onOpenFile={onOpenFile} />}</div>
           {files}
           {/* Earlier replies keep their actions while a new turn runs, so nothing above the live edge shifts. */}
-          {!streaming && entry.text && <MessageActions text={entry.text} onRetry={!busy && index === lastReply && lastReply > lastUser ? onRetry : undefined} />}
+          {!streaming && entry.text && <MessageActions text={entry.text} onRetry={!busy && index === lastReply && lastReply > lastUser ? onRetry : undefined} onFork={onFork ? () => onFork(turnAt[index]) : undefined} />}
         </>}
       </ChatMessage></div>;
     })}

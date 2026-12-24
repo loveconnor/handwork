@@ -1,6 +1,6 @@
 import { MobileHost } from './mobile-host.mjs';
 import { MobileWorkspace } from './mobile-workspace.mjs';
-import { safeStorage, app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, session, shell, Tray } from 'electron';
+import { safeStorage, app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, Tray, WebContentsView } from 'electron';
 import path from 'node:path';
 import { windowAction, windowState } from './window-controls.mjs';
 import { ideMenus } from './ide-menu.mjs';
@@ -21,7 +21,9 @@ import electronUpdater from 'electron-updater';
 import { DesktopUpdater } from './updater.mjs';
 import { UpdateDraftStore } from './update-drafts.mjs';
 import { SavedPrompts } from './saved-prompts.mjs';
-import { captureScreen } from './screen-capture.mjs';
+import { captureScreen, encodeCapture } from './screen-capture.mjs';
+import { BrowserPanel } from './browser-panel.mjs';
+import { promptLink } from './prompt-links.mjs';
 import { QuickEntry } from './quick-entry.mjs';
 import { DraftStore } from './draft-store.mjs';
 import { QueueStore } from './queue-store.mjs';
@@ -45,6 +47,21 @@ let trayHintShown = false;
 let desktopUpdater;
 let updateDrafts;
 let quickEntry;
+// A prompt link that arrived before the window finished loading.
+let pendingLink = null;
+let awake = null;
+/** Keeps the computer awake only while a reply is running and the person asked for it. */
+function syncAwake(active) {
+  if (active && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+  if (!active && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+}
+function openPromptLink(value) {
+  const link = promptLink(value);
+  if (!link) return;
+  if (!window || window.isDestroyed() || window.webContents.isLoading()) { pendingLink = link; if (window) showMainWindow(); return; }
+  showMainWindow();
+  window.webContents.send(EVENT_CHANNEL, { method: 'desktop/draft-prompt', params: link });
+}
 /** Whether the menu bar shows the IDE view's menus; the menu is built once the app is ready. */
 let menuIde = false;
 let applyMenu = () => {};
@@ -95,6 +112,7 @@ function createWindow() {
   const settings = new DesktopSettings(path.join(app.getPath('userData'), 'desktop-settings.json'));
   const settingsService = new SettingsService({ settings, version: appVersion, host: {
     chooseFolder: async () => { const result = await dialog.showOpenDialog(window, { title: 'Allow an additional project folder', properties: ['openDirectory'] }); return result.canceled ? null : result.filePaths[0]; },
+    chooseCloneFolder: async () => { const result = await dialog.showOpenDialog(window, { title: 'Choose where to clone the repository', buttonLabel: 'Clone here', properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0]; },
     saveExport: async ({ format = 'json', defaultName = 'handwork-chats.json' } = {}) => {
       const filters = format === 'markdown' ? [{ name: 'Markdown', extensions: ['md'] }] : [{ name: 'JSON', extensions: ['json'] }];
       const result = await dialog.showSaveDialog(window, { title: format === 'markdown' ? 'Export chat as Markdown' : 'Export chat as JSON', defaultPath: path.join(app.getPath('documents'), defaultName), filters });
@@ -151,7 +169,7 @@ function createWindow() {
     notification.show();
     } catch (error) { if (kind === 'test') throw error; }
   };
-  backend = new DesktopBackend({ binary, settingsService, notify, chatPreferences: new ChatPreferences(path.join(app.getPath('userData'), 'chat-preferences.json')), projects: new ProjectStore(path.join(app.getPath('userData'), 'projects.json')), voice, attachmentDirectory: path.join(app.getPath('userData'), 'attachments'), chatDirectory: path.join(app.getPath('userData'), 'chats'), savedPrompts: new SavedPrompts(path.join(app.getPath('userData'), 'saved-prompts.json')), drafts: new DraftStore(path.join(app.getPath('userData'), 'drafts')), queues: new QueueStore(path.join(app.getPath('userData'), 'queues')), trustedFiles: new TrustedFiles(path.join(app.getPath('userData'), 'picked-files.json')), modelPreferences: new ModelPreferences(path.join(app.getPath('userData'), 'model-preferences.json')), shell });
+  backend = new DesktopBackend({ binary, settingsService, notify, chatPreferences: new ChatPreferences(path.join(app.getPath('userData'), 'chat-preferences.json')), projects: new ProjectStore(path.join(app.getPath('userData'), 'projects.json')), voice, attachmentDirectory: path.join(app.getPath('userData'), 'attachments'), chatDirectory: path.join(app.getPath('userData'), 'chats'), savedPrompts: new SavedPrompts(path.join(app.getPath('userData'), 'saved-prompts.json')), drafts: new DraftStore(path.join(app.getPath('userData'), 'drafts')), queues: new QueueStore(path.join(app.getPath('userData'), 'queues')), trustedFiles: new TrustedFiles(path.join(app.getPath('userData'), 'picked-files.json')), modelPreferences: new ModelPreferences(path.join(app.getPath('userData'), 'model-preferences.json')), shell, dataDirectory: app.getPath('userData'), worktreeDirectory: path.join(app.getPath('userData'), 'worktrees'), cipher: safeStorage });
   const currentBackend = backend;
   window = new BrowserWindow({
     icon: appIcon,
@@ -196,7 +214,20 @@ function createWindow() {
   currentBackend.mobileRevoke = id => mobile.revoke(id);
   currentBackend.setMenuMode = ide => { if (ide !== menuIde) { menuIde = ide; applyMenu(ide); } };
   currentBackend.editAction = action => { if (!wc.isDestroyed()) wc[action](); };
-  currentWindow.once('closed', () => { mobile.dispose(); mobileWorkspace.dispose(); });
+  const browser = new BrowserPanel({
+    window: currentWindow, WebContentsView, session, encode: encodeCapture, openExternal: url => shell.openExternal(url),
+    emit: event => { if (!wc.isDestroyed()) wc.send(EVENT_CHANNEL, event); }, terminals: () => [...currentBackend.terminals.sessions.values()].map(item => item.history),
+  });
+  Object.assign(currentBackend, {
+    browserState: () => browser.state(), browserOpen: (url, newTab) => browser.open(url, newTab), browserSelect: id => browser.select(id), browserClose: id => browser.close(id),
+    browserAction: action => browser.action(action), browserPlace: bounds => browser.place(bounds), browserCapture: () => browser.capture(), browserPick: () => browser.pick(),
+    browserCancelPick: () => browser.cancelPick(), browserTargets: () => browser.targets(), browserClearData: () => browser.clearData(),
+  });
+  // A reloaded window draws its own layout again, so no page may stay on top of it.
+  wc.on('did-start-loading', () => browser.place(null));
+  currentWindow.once('closed', () => { browser.dispose(); mobile.dispose(); mobileWorkspace.dispose(); });
+  currentBackend.on('prompting', active => { try { syncAwake(active && settings.snapshot().app.keepAwake === true); } catch { syncAwake(false); } });
+  currentBackend.features.scheduler.start();
   const unregister = registerIpc({
     ipcMain, webContents: wc, rendererURL, backend: currentBackend,
     windowAction: action => windowAction(currentWindow, action),
@@ -224,6 +255,7 @@ function createWindow() {
     applyQuickEntryShortcut(event.params?.app?.quickEntryShortcut, wc);
     syncTray(event.params?.app?.keepRunning === true);
   });
+  wc.on('did-finish-load', () => { if (pendingLink) { const link = pendingLink; pendingLink = null; setTimeout(() => { if (!wc.isDestroyed()) wc.send(EVENT_CHANNEL, { method: 'desktop/draft-prompt', params: link }); }, 1500); } });
   wc.once('did-finish-load', () => {
     try { const preferences = settings.snapshot().app; applyQuickEntryShortcut(preferences.quickEntryShortcut, wc); syncTray(preferences.keepRunning === true); }
     catch { /* Unreadable settings are reported by the renderer. */ }
@@ -268,7 +300,9 @@ app.setName('Handwork');
 if (!app.isPackaged && process.env.HANDWORK_USER_DATA) app.setPath('userData', path.resolve(process.env.HANDWORK_USER_DATA));
 if (process.platform === 'win32') app.setAppUserModelId('com.handwork.desktop');
 const ownsInstance = app.requestSingleInstanceLock();
-app.on('second-instance', () => { if (window) showMainWindow(); });
+if (app.isPackaged) app.setAsDefaultProtocolClient('handwork');
+app.on('open-url', (event, url) => { event.preventDefault(); openPromptLink(url); });
+app.on('second-instance', (_event, argv) => { const link = argv.find(value => value.startsWith('handwork://')); if (link) openPromptLink(link); else if (window) showMainWindow(); });
 if (ownsInstance) app.whenReady().then(async () => {
 updateDrafts = new UpdateDraftStore(path.join(app.getPath('userData'), 'update-drafts.json'));
 let signedMac = process.platform !== 'darwin';

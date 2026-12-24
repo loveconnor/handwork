@@ -1,6 +1,6 @@
 import type { ChatPreference } from './desktop-api';
 
-type Changes = Pick<ChatPreference, 'title' | 'pinned' | 'archived'>;
+type Changes = Omit<ChatPreference, 'branch' | 'usage'>;
 type Edit = { changes: Changes };
 type Pending = { confirmed: ChatPreference; edits: Edit[]; tail: Promise<unknown> };
 

@@ -1,14 +1,19 @@
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 
-export const settingDefaults = Object.freeze({ theme: 'system', uiFontSize: 14, codeFontSize: 13, accent: 'blue', lightPalette: 'paper', darkPalette: 'graphite', backdrop: 'weave', backdropStrength: 'balanced', sendKey: 'enter', restoreChats: true, sidebarLayout: 'projects', preferredEditor: 'system', defaultProvider: '', defaultModel: '', defaultMode: 'code', suggestions: true, notifyComplete: false, notifyApproval: false, notifyError: true, notificationSound: false, notificationsBackgroundOnly: true, keepRunning: false, languageServers: true, onboarded: false, quickEntryShortcut: process.platform === 'darwin' ? 'Alt+Space' : 'Control+Alt+Space' });
-const choices = { theme: ['system', 'light', 'dark'], accent: ['ink', 'blue', 'violet', 'green', 'amber', 'rose'], lightPalette: ['sand', 'paper', 'mist'], darkPalette: ['graphite', 'slate', 'black'], backdrop: ['none', 'weave', 'stitch', 'tide'], backdropStrength: ['subtle', 'balanced', 'vivid'], sidebarLayout: ['projects', 'status'], sendKey: ['enter', 'modifier-enter'], preferredEditor: ['system', 'vscode', 'cursor', 'zed'], defaultMode: ['ask', 'code'], quickEntryShortcut: ['off', 'Alt+Space', 'Control+Alt+Space', 'CommandOrControl+Shift+Space'] };
+export const settingDefaults = Object.freeze({ theme: 'system', uiFontSize: 14, codeFontSize: 13, accent: 'blue', lightPalette: 'paper', darkPalette: 'graphite', backdrop: 'weave', backdropStrength: 'balanced', sendKey: 'enter', restoreChats: true, sidebarLayout: 'projects', preferredEditor: 'system', defaultProvider: '', defaultModel: '', defaultMode: 'code', suggestions: true, notifyComplete: false, notifyApproval: false, notifyError: true, notificationSound: false, notificationsBackgroundOnly: true, keepRunning: false, languageServers: true, checkpoints: true, nextPrompt: false, keepAwake: false, toolDisplay: 'all', autoSettleDays: 1, keybindings: {}, onboarded: false, quickEntryShortcut: process.platform === 'darwin' ? 'Alt+Space' : 'Control+Alt+Space' });
+const choices = { theme: ['system', 'light', 'dark'], accent: ['ink', 'blue', 'violet', 'green', 'amber', 'rose'], lightPalette: ['sand', 'paper', 'mist'], darkPalette: ['graphite', 'slate', 'black'], backdrop: ['none', 'weave', 'stitch', 'tide'], backdropStrength: ['subtle', 'balanced', 'vivid'], toolDisplay: ['all', 'problems', 'none', 'zen'], sidebarLayout: ['projects', 'status'], sendKey: ['enter', 'modifier-enter'], preferredEditor: ['system', 'vscode', 'cursor', 'zed'], defaultMode: ['ask', 'code'], quickEntryShortcut: ['off', 'Alt+Space', 'Control+Alt+Space', 'CommandOrControl+Shift+Space'] };
 const projectKeys = ['defaultProvider', 'defaultModel', 'defaultMode', 'suggestions'];
+/** Shortcuts the person changed, by command. An empty string turns a shortcut off. */
+const validKeybindings = value => !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length <= 100 &&
+  Object.entries(value).every(([id, keys]) => /^[a-z][a-z0-9-]{0,40}$/.test(id) && typeof keys === 'string' && keys.length <= 40 && !/[\x00-\x20]/.test(keys));
 export function validSettingsPatch(scope, value) {
   if (!['app', 'project'].includes(scope) || !value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) return false;
   return Object.entries(value).every(([key, item]) => {
     if (!Object.hasOwn(settingDefaults, key) || (scope === 'project' && !projectKeys.includes(key))) return false;
     if (choices[key]) return choices[key].includes(item);
+    if (key === 'autoSettleDays') return Number.isInteger(item) && item >= 0 && item <= 90;
+    if (key === 'keybindings') return validKeybindings(item);
     if (key === 'uiFontSize' || key === 'codeFontSize') return Number.isInteger(item) && item >= 11 && item <= 20;
     if (key === 'defaultProvider' || key === 'defaultModel') return typeof item === 'string' && item.length <= 200 && !/[\x00-\x1f]/.test(item);
     return typeof item === 'boolean';

@@ -45,6 +45,14 @@
   "build": {
     "appId": "com.handwork.desktop",
     "productName": "Handwork",
+    "protocols": [
+      {
+        "name": "Handwork prompt",
+        "schemes": [
+          "handwork"
+        ]
+      }
+    ],
     "directories": {
       "output": "release"
     },

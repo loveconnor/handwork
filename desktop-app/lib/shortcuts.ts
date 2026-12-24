@@ -1,4 +1,5 @@
 import type { DesktopPreferences, QuickEntryShortcut } from './desktop-api';
+import { bindingOf, KEY_COMMANDS } from './keybindings.ts';
 
 /** One action and the key combinations that run it. Each combination is "Mod+K" style. */
 export type ShortcutItem = { label: string; keys: string[]; detail?: string };
@@ -12,28 +13,32 @@ const quickEntryKeys: Record<Exclude<QuickEntryShortcut, 'off'>, string> = {
  * Every keyboard shortcut Handwork handles, as shown in the shortcut reference.
  * Keep this list in step with the key handlers it describes.
  */
-export function shortcutGroups({ sendKey = 'enter', quickEntryShortcut = 'off', desktop = true, mac = false }: Partial<Pick<DesktopPreferences, 'sendKey' | 'quickEntryShortcut'>> & { desktop?: boolean; mac?: boolean } = {}): ShortcutGroup[] {
+export function shortcutGroups({ sendKey = 'enter', quickEntryShortcut = 'off', desktop = true, mac = false, keybindings = {} }: Partial<Pick<DesktopPreferences, 'sendKey' | 'quickEntryShortcut' | 'keybindings'>> & { desktop?: boolean; mac?: boolean } = {}): ShortcutGroup[] {
   const send = sendKey === 'enter' ? 'Enter' : 'Mod+Enter';
+  /** A command's own keys: as listed until changed in Settings, and no row once turned off. */
+  const own = (id: string, extra: Partial<ShortcutItem> = {}): ShortcutItem[] => {
+    const command = KEY_COMMANDS.find(item => item.id === id)!, keys = bindingOf(command, keybindings);
+    return keys ? [{ label: command.label, detail: command.detail, ...extra, keys: keys === bindingOf(command) && extra.keys ? extra.keys : [keys] }] : [];
+  };
   return [
     { title: 'General', items: [
-      { label: 'Search chats and commands', keys: ['Mod+K'] },
-      { label: 'New chat', keys: ['Mod+N'] },
-      { label: 'Next chat that needs you', keys: ['Mod+Shift+A'], detail: 'Approvals, failed or paused replies, and paused queues.' },
-      { label: 'Chat details', keys: ['Mod+I'] },
+      ...own('palette'), ...own('new-chat'),
+      ...own('attention', { detail: 'Approvals, failed or paused replies, and paused queues.' }),
+      ...own('details'), ...own('sidebar'), ...own('back'), ...own('forward'),
       ...(desktop ? [{ label: 'Settings', keys: ['Mod+,'] }] : []),
-      { label: 'Keyboard shortcuts', keys: ['Mod+/'] },
+      ...own('shortcuts'),
       ...(desktop && quickEntryShortcut !== 'off' ? [{ label: 'Quick entry from any app', keys: [quickEntryKeys[quickEntryShortcut]], detail: 'Change it in Settings › General.' }] : []),
     ] },
     ...(desktop ? [{ title: 'Tabs', items: [
-      { label: 'Next tab', keys: ['Control+Tab', 'Mod+Shift+]'] },
-      { label: 'Previous tab', keys: ['Control+Shift+Tab', 'Mod+Shift+['] },
+      ...own('next-tab', { keys: ['Control+Tab', 'Mod+Shift+]'] }),
+      ...own('previous-tab', { keys: ['Control+Shift+Tab', 'Mod+Shift+['] }),
       { label: 'Go to tab 1 to 8', keys: ['Mod+1'], detail: 'Use the number of the tab.' },
       { label: 'Go to the last tab', keys: ['Mod+9'] },
-      { label: 'Reopen closed tab', keys: ['Mod+Shift+T'] },
-      { label: 'Close tab', keys: ['Mod+W'], detail: 'The chat stays in the sidebar.' },
+      ...own('reopen-tab'), ...own('close-tab', { detail: 'The chat stays in the sidebar.' }),
     ] }] : []),
+    ...(desktop ? [{ title: 'Panels', items: [...own('terminal'), ...own('changes'), ...own('browser'), ...own('github'), ...own('side-chat')] }] : []),
     ...(desktop ? [{ title: 'Code', items: [
-      { label: 'IDE view', keys: ['Mod+Shift+E'], detail: 'The project’s code first, with the chat beside it.' },
+      ...own('code-view', { label: 'IDE view', detail: 'The project’s code first, with the chat beside it.' }),
       { label: 'Show or hide the chat', keys: ['Mod+J'], detail: 'In the IDE view.' },
       { label: 'Ask about the selection', keys: ['Mod+L'], detail: 'Shows the chat with the selected lines attached.' },
       { label: 'Go to file', keys: ['Mod+P'] },
@@ -52,9 +57,15 @@ export function shortcutGroups({ sendKey = 'enter', quickEntryShortcut = 'off', 
       { label: 'Move through suggestions', keys: ['ArrowUp+ArrowDown'] },
       { label: 'Choose a suggestion', keys: ['Enter', 'Tab'] },
       { label: 'Dismiss suggestions', keys: ['Escape'] },
+      { label: 'Mention a file, chat or project', keys: ['@'] },
+      { label: 'Mention a pull request or issue', keys: ['#'] },
+      { label: 'Bring back an earlier message', keys: ['ArrowUp'], detail: 'When the message is empty.' },
+      { label: 'Edit the last queued message', keys: ['Alt+ArrowUp'] },
+      { label: 'Paste long text as it is', keys: ['Mod+Shift+V'], detail: 'Otherwise it becomes an attachment.' },
+      ...(desktop ? own('stash') : []),
     ] },
     { title: 'Conversation', items: [
-      { label: 'Find in chat', keys: ['Mod+F'] },
+      ...own('find'), ...own('previous-turn'), ...own('next-turn'),
       { label: 'Next match', keys: ['Enter', 'Mod+G'] },
       { label: 'Previous match', keys: ['Shift+Enter', 'Mod+Shift+G'] },
       { label: 'Save an edited message and regenerate', keys: ['Enter'] },

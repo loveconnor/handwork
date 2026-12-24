@@ -48,18 +48,20 @@ export function HandworkHeadline({ line, ready, page }: {
 }
 
 /** Where the chat happens, as a tab grown out of the composer's top edge. */
-export function HandworkProjectTab({ project, projects, disabled, onChoose, onOpenProject, branch, changes }: {
+export function HandworkProjectTab({ project, projects, disabled, onChoose, onOpenProject, branch, changes, home, onNewWorktree }: {
   /** The folder the chat is in; empty for a general chat. */
   project: string; projects: string[]; disabled?: boolean;
   onChoose: (project: string) => void; onOpenProject: () => void;
   branch?: string | null; changes?: number;
+  /** The project a worktree came from, when the chat is in one. */
+  home?: string; onNewWorktree?: () => void;
 }) {
-  const name = project ? projectName(project) : 'No project';
-  const listed = project && !projects.includes(project) ? [project, ...projects] : projects;
+  const name = project ? projectName(home || project) : 'No project';
+  const listed = project && !home && !projects.includes(project) ? [project, ...projects] : projects;
   return <div className="handwork-place">
     <Menu>
       <MenuTrigger className="handwork-place-tab" disabled={disabled} aria-label={project ? `Working in ${name}. Choose a project` : 'Not in a project. Choose a project'} title={project || 'This chat is outside any project'}>
-        <WeaveSwatch project={project} />
+        <WeaveSwatch project={home || project} />
         <span className="handwork-place-name">{name}</span>
         <ChevronDown aria-hidden className="handwork-place-chevron" />
       </MenuTrigger>
@@ -71,6 +73,7 @@ export function HandworkProjectTab({ project, projects, disabled, onChoose, onOp
         </MenuGroup>}
         <MenuSeparator />
         <MenuItem onClick={onOpenProject}><FolderPlus aria-hidden /><span>Open a folder…</span></MenuItem>
+        {onNewWorktree && <MenuItem onClick={onNewWorktree}><GitBranch aria-hidden /><span>New worktree…</span></MenuItem>}
       </MenuPopup>
     </Menu>
     {project && (branch || changes !== undefined) && <div className="handwork-place-meta">

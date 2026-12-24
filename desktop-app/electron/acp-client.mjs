@@ -101,6 +101,12 @@ export class AcpClient extends EventEmitter {
         this.permissions.set(message.id, params);
         this.emit('event', { method: message.method, id: message.id, params });
       } else if (message.method === 'session/update' || message.method === 'handwork/session_read_update') {
+        // The engine looks for project instructions beside every attachment, and says so in the reply when a pasted one has no folder.
+        const content = message.params?.update?.sessionUpdate === 'agent_message_chunk' ? message.params.update.content : undefined;
+        if (typeof content?.text === 'string' && content.text.includes('source="attachment:///')) {
+          content.text = content.text.replace(/^\[context\] project instructions action=omitted [^\n]*source="attachment:\/\/\/[^\n]*\n*/gm, '');
+          if (!content.text) return;
+        }
         this.emit('event', { method: message.method, params: message.params });
       }
       return;

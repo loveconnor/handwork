@@ -3,7 +3,7 @@
 import { cachedProviders, cacheProviders, cachedProviderOptions, cacheProviderOptions, visibleProviderOptions } from '@/lib/provider-startup';
 import { OptimisticChatUpdates } from '@/lib/optimistic-chat-updates';
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { startTransition, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HandworkWindowControls } from './HandworkWindowControls';
 import HandworkChanges, { ChangesTrigger } from '@/components/site/HandworkChanges';
 import { useProjectChanges } from '@/lib/use-project-changes';
@@ -12,13 +12,26 @@ import { PromptBar } from "@/components/ui/prompt-bar";
 import { LoadingState } from "honestui/ai/loading-state";
 import { HandworkConversation } from "@/components/site/HandworkConversation";
 import { HandworkApproval } from "@/components/site/HandworkApproval";
+import { HandworkGitHub } from '@/components/site/HandworkGitHub';
+import { HandworkBrowser } from '@/components/site/HandworkBrowser';
+import { HandworkSideChat, setSideChatRunning } from '@/components/site/HandworkSideChat';
+import { HandworkTerminalDrawer, type TerminalRun } from '@/components/site/HandworkTerminalDrawer';
+import { ProjectActionDialog, ProjectActionsButton, ACTION_ICONS } from '@/components/site/HandworkProjectActions';
+import { CloneDialog, NewWorktreeDialog, RemoveWorktreeDialog } from '@/components/site/HandworkWorktrees';
+import { HandworkCheckpointDialog, type CheckpointRequest } from '@/components/site/HandworkCheckpoints';
+import { HandworkSelectionMenu } from '@/components/site/HandworkSelectionMenu';
+import { ReviewNotes } from '@/components/site/HandworkDiff';
+import { matchCheckpoints } from '@/lib/checkpoint-match';
+import { addToStash, isLargePaste, moveItem, quoteText, readStash, reviewMessage, textAttachment, type DiffComment } from '@/lib/composer-tools';
+import { step as stepHistory, visit, type ViewHistory } from '@/lib/chat-history-nav';
+import { bindingOf, chordOf, KEY_COMMANDS, resolveKey } from '@/lib/keybindings';
 import HandworkTranscript, { type MessageVersion } from "@/components/site/HandworkTranscript";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { IconFileText, IconSettings, IconMic, IconPlus, IconClose } from "@/components/atoms/Icons";
 import { ComposerOptions, chooseTheme } from "@/components/site/HandworkControls";
-import type { SettingsSnapshot, Attachment, DesktopAPI, SessionResult, ProjectSuggestion, ChatPreference, SavedPrompt, ModelPreferences, RestoreResult, SavedDraft } from "@/lib/desktop-api";
+import type { BrowserState, Checkpoint, ProjectAction, Worktree, SettingsSnapshot, Attachment, DesktopAPI, SessionResult, ProjectSuggestion, ChatPreference, SavedPrompt, ModelPreferences, RestoreResult, SavedDraft } from "@/lib/desktop-api";
 import { useLocalDictation } from '@/lib/use-local-dictation';
 import { applyUpdate, availableCommands, configOptions, emptyConversation, withSavedUsage, permissionFromEvent, providerList, record, text, type Command, type ConfigOption, type Conversation, type Entry, type Permission, type ProviderInfo } from "@/lib/desktop-state";
 import { chatTitle, isPlaceholderTitle } from '@/electron/chat-title.mjs';
@@ -56,11 +69,11 @@ import { HandworkWorkbench, type EditorContext, type WorkbenchCommand, type Work
 import { fileUri } from "@/lib/language-servers";
 import { HandworkProviderUpdates } from "@/components/site/HandworkProviderUpdates";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator, MenuShortcut, MenuGroup, MenuGroupLabel } from "@/components/ui/menu";
-import { Sparkles, Search, RefreshCw, RotateCcw, SquarePen, FolderPlus, Folder, MessageSquare, TextSearch, BookText, Bookmark, SquareDashedMousePointer, Paperclip, Settings as SettingsIcon, Download, Activity, GitCompare, Pencil, Cpu, Plug, Gauge, Shield, SunMoon, Archive, ArchiveRestore, Keyboard, History, Star, Info, Hand, CodeXml, Ellipsis, FolderTree, Check, FileCode, TextSelect, GitBranch, CircleAlert, SquareSlash, X } from "honestui/icons";
+import { Sparkles, Search, RefreshCw, RotateCcw, SquarePen, FolderPlus, Folder, MessageSquare, TextSearch, BookText, Bookmark, SquareDashedMousePointer, Paperclip, Settings as SettingsIcon, Download, Activity, GitCompare, Pencil, Cpu, Plug, Gauge, Shield, SunMoon, Archive, ArchiveRestore, Keyboard, History, Star, Info, Hand, CodeXml, Ellipsis, FolderTree, Check, FileCode, TextSelect, GitBranch, CircleAlert, SquareSlash, X, Globe, GitPullRequest, MessagesSquare, SquareTerminal, CalendarClock, Undo2, GitFork, GitBranchPlus, Layers, AlarmClock } from "honestui/icons";
 import { isMac, promptSlug, promptVariables, shortcutLabel } from "@/lib/saved-prompts";
 import { applyAppearance } from "@/lib/appearance";
 import { modelDisplayName } from "@/lib/model-presentation";
-import SettingsModal from "@/components/site/SettingsModal";
+import SettingsModal, { type SettingsSection } from "@/components/site/SettingsModal";
 import { ResizeHandle, useStoredFlag, useStoredSize } from "@/components/site/HandworkResizeHandle";
 import HandworkActivity from "@/components/site/HandworkActivity";
 import HandworkUpdate from "@/components/site/HandworkUpdate";
@@ -73,6 +86,18 @@ import { HandworkShortcuts } from '@/components/site/HandworkShortcuts';
 const tabActions = ['new', 'next', 'previous', 'reopen', 'close', 'attention', 'details', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 type TabAction = typeof tabActions[number];
 const isTabAction = (value: string): value is TabAction => (tabActions as readonly string[]).includes(value);
+
+/** Typed after / like the engine's commands, but handled entirely here. */
+const DESKTOP_COMMANDS = [
+  { name: 'side', description: 'Ask something beside this chat', hint: 'Question' },
+  { name: 'btw', description: 'Ask something beside this chat', hint: 'Question' },
+  { name: 'fork', description: 'Continue this conversation in a new chat', hint: '' },
+  { name: 'browser', description: 'Open a page beside the chat', hint: 'Optional address' },
+  { name: 'worktree', description: 'Work in a separate copy of this project', hint: '' },
+];
+type ToolPanel = '' | 'github' | 'browser' | 'side';
+const TOOL_TITLES = { github: 'GitHub', browser: 'Browser', side: 'Side chat' };
+const STASH_KEY = 'handwork-stash-v1';
 
 const NO_PROVIDER = "Connect a provider in Settings to start chatting.";
 type SavedSession = { id: string; label: string; workspace?: string; updatedAt?: string; turns?: number; pinned?: boolean; archived?: boolean };
@@ -119,7 +144,7 @@ export default function HandworkHarness() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [palettePage, setPalettePage] = useState('');
   const [reportCommand, setReportCommand] = useState<ReportCommand>();
-  const [settingsSection, setSettingsSection] = useState<'models'>();
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [modelPreferences, setModelPreferences] = useState<ModelPreferences>();
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
@@ -220,6 +245,37 @@ export default function HandworkHarness() {
   const [activityRequested, setActivityRequested] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
+  // One tool at a time shares the side panel's place with Files, Changes and Activity.
+  const [toolPanel, setToolPanel] = useState<ToolPanel>('');
+  const [browser, setBrowser] = useState<BrowserState>({ active: null, tabs: [] });
+  const [sideSeed, setSideSeed] = useState<{ text: string; at: number; send?: boolean }>();
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalRun, setTerminalRun] = useState<TerminalRun>();
+  const [projectActions, setProjectActions] = useState<{ workspace: string; actions: ProjectAction[] }>({ workspace: '', actions: [] });
+  const [actionsVersion, setActionsVersion] = useState(0);
+  const [editingAction, setEditingAction] = useState<{ action?: ProjectAction }>();
+  const [worktrees, setWorktrees] = useState<Worktree[]>([]);
+  const places = [...projects, ...worktrees.filter(item => !item.missing).map(item => item.path)];
+  const [worktreeProject, setWorktreeProject] = useState<string>();
+  const [removingWorktree, setRemovingWorktree] = useState<Worktree>();
+  const [cloning, setCloning] = useState(false);
+  const [cloneStep, setCloneStep] = useState('');
+  const [checkpoints, setCheckpoints] = useState<{ session: string; items: Checkpoint[] }>({ session: '', items: [] });
+  const [checkpointVersion, setCheckpointVersion] = useState(0);
+  const [checkpointRequest, setCheckpointRequest] = useState<CheckpointRequest>();
+  const [notes, setNotes] = useState<DiffComment[]>([]);
+  const [stash, setStash] = useState(() => { try { return readStash(localStorage.getItem(STASH_KEY)); } catch { return []; } });
+  const [nextPrompt, setNextPrompt] = useState({ session: '', text: '' });
+  const [lookup, setLookup] = useState<'mention' | 'reference' | ''>('');
+  const [lookupText, setLookupText] = useState('');
+  const [projectFiles, setProjectFiles] = useState<{ workspace: string; files: string[] }>({ workspace: '', files: [] });
+  const [references, setReferences] = useState<{ workspace: string; items: { number: number; title: string; url: string; pull: boolean }[] }>({ workspace: '', items: [] });
+  const [draftPrompt, setDraftPrompt] = useState<{ text: string; project: string }>();
+  const viewHistory = useRef<ViewHistory>({ ids: [], index: -1 });
+  const recall = useRef<{ index: number; text: string }>({ index: -1, text: '' });
+  const plainPaste = useRef(0);
+  // A reply stopped to send a queued message at once must not pause the queue it is making way for.
+  const interrupting = useRef(new Set<string>());
   const [workbenchRequest, setWorkbenchRequest] = useState<WorkbenchRequest>();
   const reviewPanel = useRef<HTMLElement>(null);
   const [reviewWidth, setReviewWidth] = useStoredSize('handwork.reviewPanelWidth');
@@ -321,6 +377,7 @@ export default function HandworkHarness() {
       if (!current.has(id)) return current;
       const next = new Set(current); next.delete(id); return next;
     });
+    if (chatPreferences[id]?.unread) void updateChatVersions(id, { unread: false }).catch(() => {});
   }
 
   // Draft ownership follows the selected tab immediately, even while the engine
@@ -402,7 +459,7 @@ export default function HandworkHarness() {
     // Model shortcuts are optional; without them the picker lists every model as before.
     bridge.getModelPreferences?.().then(setModelPreferences).catch(() => {});
     let mounted = true;
-    void Promise.all([bridge.listProjects(), bridge.getSettings?.(), bridge.getStartup?.(), bridge.getUpdateDrafts?.().catch(() => { setNotice('Saved update drafts could not be restored.'); return []; }), bridge.listDrafts?.().catch(() => []), bridge.listQueues?.().catch(() => { setNotice('Queued messages from your last session could not be restored.'); return []; })]).then(async ([paths, saved, startup, updateDrafts, savedDraftList, savedQueueList]) => {
+    void Promise.all([bridge.listProjects(), bridge.getSettings?.(), bridge.getStartup?.(), bridge.getUpdateDrafts?.().catch(() => { setNotice('Saved update drafts could not be restored.'); return []; }), bridge.listDrafts?.().catch(() => []), bridge.listQueues?.().catch(() => { setNotice('Queued messages from your last session could not be restored.'); return []; }), bridge.listWorktrees?.().catch(() => []), bridge.browserState?.().catch(() => undefined)]).then(async ([paths, saved, startup, updateDrafts, savedDraftList, savedQueueList, copies, pages]) => {
       if (!mounted) return;
       const restoredQueue = restoreQueues(savedQueueList ?? []);
       savedQueues.current = restoredQueue.keys;
@@ -417,6 +474,9 @@ export default function HandworkHarness() {
       setRecoveredDrafts(splitDrafts(savedDraftList ?? [], known).orphans);
       for (const entry of updateDrafts ?? []) drafts.current.set(entry.id, { text: entry.text, files: entry.files });
       setProjects(paths);
+      setWorktrees(copies ?? []);
+      if (pages) setBrowser(pages);
+      const places = [...paths, ...(copies ?? []).filter(copy => !copy.missing).map(copy => copy.path)];
       if (saved) {
         if (!saved.initialized) {
           const legacy = localStorage.getItem('bui-theme');
@@ -431,7 +491,7 @@ export default function HandworkHarness() {
           else setOnboarding(true);
         }
       }
-      const restored = saved?.app.restoreChats && startup ? startup.tabs.filter(tab => tab.workspace === '' || paths.includes(tab.workspace)) : [];
+      const restored = saved?.app.restoreChats && startup ? startup.tabs.filter(tab => tab.workspace === '' || places.includes(tab.workspace)) : [];
       const active = startup?.active ? restored.find(tab => tab.id === startup.active) || restored[0] : undefined;
       if (restored.length) setTabs(restored);
       startupChat.current = active;
@@ -451,6 +511,12 @@ export default function HandworkHarness() {
       if (event.method === 'desktop/chat-usage') { const id = text(params.sessionId); if (id) setChatPreferences(current => ({ ...current, [id]: { ...current[id], usage: params.usage as ChatPreference['usage'] } })); return; }
       if (event.method === 'desktop/tab') { const action = text(params.action); if (isTabAction(action)) setTabRequest({ action, at: Date.now() }); return; }
       if (event.method === 'desktop/quick-prompt') { setQuickPrompt({ text: text(params.text), attachments: Array.isArray(params.attachments) ? params.attachments as Attachment[] : [] }); return; }
+      if (event.method === 'desktop/worktrees') { void bridge.listWorktrees().then(setWorktrees).catch(() => {}); return; }
+      if (event.method === 'desktop/checkpoint') { setCheckpointVersion(value => value + 1); return; }
+      if (event.method === 'desktop/browser') { setBrowser(event.params as BrowserState); return; }
+      if (event.method === 'desktop/clone') { setCloneStep(text(params.step)); return; }
+      if (event.method === 'desktop/draft-prompt') { setDraftPrompt({ text: text(params.text), project: text(params.project) }); return; }
+      if (event.method === 'desktop/background-run') { const id = text(params.sessionId); if (id) followBackground(bridge, id, params.running === true, text(params.text), text(params.title), params.side === true); return; }
       if (event.method === "desktop/notice") { setNotice(text(params.message)); return; }
       if (event.method === "desktop/ide") { setIdeAction({ action: text(params.action), at: Date.now() }); return; }
       if (event.method === "window/state") { setFullscreen(params.fullscreen === true); setMaximized(params.maximized === true); return; }
@@ -527,11 +593,11 @@ export default function HandworkHarness() {
     if (!api?.saveStartup || !startupReady || working || navigating || !sessionId) return;
     const timeout = setTimeout(() => {
       // Empty native sessions are discarded on shutdown and cannot be restored.
-      const savedTabs = tabs.filter(tab => (chatCache.current.get(tab.id)?.entries.length || sessions.some(session => session.id === tab.id && session.turns !== 0)) && tab.workspace !== undefined && (tab.workspace === '' || projects.includes(tab.workspace))).slice(-30).map(tab => ({ id: tab.id, label: tab.label, workspace: tab.workspace! }));
+      const savedTabs = tabs.filter(tab => (chatCache.current.get(tab.id)?.entries.length || sessions.some(session => session.id === tab.id && session.turns !== 0)) && tab.workspace !== undefined && (tab.workspace === '' || places.includes(tab.workspace))).slice(-30).map(tab => ({ id: tab.id, label: tab.label, workspace: tab.workspace! }));
       void api.saveStartup({ tabs: savedTabs, active: savedTabs.some(tab => tab.id === sessionId) ? sessionId : '' }).catch(cause => setError(String(cause)));
     }, 250);
     return () => clearTimeout(timeout);
-  }, [api, startupReady, tabs, projects, sessionId, working, navigating, conversation.entries.length, sessions]);
+  }, [api, startupReady, tabs, projects, worktrees, sessionId, working, navigating, conversation.entries.length, sessions]);
 
   async function refreshSessions(bridge: DesktopAPI) {
     const workspace = activeWorkspace.current;
@@ -584,6 +650,21 @@ export default function HandworkHarness() {
     setCommands(availableCommands(result.availableCommands));
     rememberOptions(next); setOptions(next);
     setTabs(current => current.some(tab => tab.id === result.sessionId) ? current : [...current, { id: result.sessionId, label: "New chat", workspace: activeWorkspace.current, updatedAt: created ? new Date().toISOString() : undefined }]);
+  }
+  /** A scheduled task or side chat replies without being on screen; it is followed like any other chat. */
+  function followBackground(bridge: DesktopAPI, id: string, active: boolean, prompt = '', title = '', side = false) {
+    setSideChatRunning(id, active);
+    if (side) setChatPreferences(current => current[id]?.side === undefined ? { ...current, [id]: { ...current[id], side: true, ...(title ? { title } : {}) } } : current);
+    if (active) {
+      running.current.add(id);
+      if (prompt) chatCache.current.set(id, { ...(chatCache.current.get(id) ?? { ...emptyConversation(), title: title || 'New chat' }), entries: [...(chatCache.current.get(id)?.entries ?? []), { id: `local-${crypto.randomUUID()}`, kind: 'user', text: prompt }] });
+    } else {
+      running.current.delete(id); permissionCache.current.delete(id);
+      if (activeSession.current === id) setPermissions([]);
+      else if (!side) setUnreadSessions(current => new Set(current).add(id));
+    }
+    setRunningSessions(new Set(running.current));
+    void refreshSessions(bridge).catch(() => {});
   }
   async function sessionAction(action: "open" | "connect" | "new" | "load" | "chat" | "project", id?: string, requested?: SavedSession) {
     if (configPending.current) await configTail.current;
@@ -703,6 +784,7 @@ export default function HandworkHarness() {
     setSessions(current => current.map(chat => chat.id === id ? { ...chat, updatedAt } : chat));
   }
   function pauseQueue(id: string) {
+    if (interrupting.current.has(id)) return;
     if (queuesRef.current[id]?.length) setPausedQueues(current => current.has(id) ? current : new Set(current).add(id));
   }
   /**
@@ -1001,7 +1083,7 @@ export default function HandworkHarness() {
     const workspace = recents.find(chat => chat.id === id)?.workspace;
     return chatVersionIds(chatPreferences, id, new Set(recents.filter(chat => chat.workspace === workspace).map(chat => chat.id)));
   }
-  async function updateChatVersions(id: string, changes: { title?: string; pinned?: boolean; archived?: boolean }) {
+  async function updateChatVersions(id: string, changes: Omit<ChatPreference, 'branch' | 'usage'>) {
     if (!api) return;
     const bridge = api;
     await Promise.all([...chatIds(id)].map(target => chatUpdates.current.update(target,
@@ -1091,6 +1173,10 @@ export default function HandworkHarness() {
   async function runCommand(name: string, args: string) {
     const action = resolveSlashCommand(name, args, composerOptions);
     setNotice('');
+    if (name === 'side' || name === 'btw') { openSide(args, true); return; }
+    if (name === 'fork') { await forkChat(sessionId); return; }
+    if (name === 'browser') { openTool('browser'); if (args) await api?.browserOpen(args, true); return; }
+    if (name === 'worktree') { if (homeProject) setWorktreeProject(homeProject); else setNotice('Open a project to make a worktree of it.'); return; }
     switch (action.kind) {
       case 'notice': setNotice(action.message); break;
       case 'commands': setPalettePage('commands'); setPaletteOpen(true); break;
@@ -1188,9 +1274,13 @@ export default function HandworkHarness() {
     setIdeProjectChoice(project);
     try { localStorage.setItem('handwork.ideProject', project); } catch { /* storage is optional */ }
   };
+  // Worktrees are places to work like projects are; `homeProject` is the project the open chat's folder belongs to.
+  const worktreeMap = useMemo(() => new Map(worktrees.map(item => [item.path, item])), [worktrees]);
+  const homeOf = (folder: string) => worktreeMap.get(folder)?.project ?? folder;
+  const homeProject = homeOf(pendingChat ? pendingChat.workspace ?? '' : workspace);
   const chatProject = pendingChat ? pendingChat.workspace ?? '' : workspace;
   useEffect(() => { if (chatProject) chooseIdeProject(chatProject); }, [chatProject]);
-  const ideProject = projects.includes(ideProjectChoice) ? ideProjectChoice : chatProject || projects[0] || '';
+  const ideProject = places.includes(ideProjectChoice) ? ideProjectChoice : chatProject || projects[0] || '';
   const ideAvailable = !!ideProject;
   const ideView = ideRequested && ideAvailable;
   // A collapsed sidebar leaves the window to the panel; its left edge, or the toggle, brings it back.
@@ -1287,7 +1377,7 @@ export default function HandworkHarness() {
       if (!event.ctrlKey || event.key !== '`') return;
       event.preventDefault();
       // The IDE view always shows the workbench, so only the side panel's own view changes.
-      if (!ideView) { setFilesOpen(true); setChangesOpen(false); setActivityOpen(false); }
+      if (!ideView) { setTerminalOpen(open => !open); return; }
       setWorkbenchRequest({ kind: 'terminal', at: Date.now() });
     };
     window.addEventListener('keydown', onKey);
@@ -1295,10 +1385,10 @@ export default function HandworkHarness() {
   }, [showProjectTools, ideView]);
   const closeReviewPanel = () => {
     document.getElementById(changesOpen ? 'handwork-changes-trigger' : 'handwork-more-trigger')?.focus();
-    setFilesOpen(false); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false);
+    setFilesOpen(false); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false); setToolPanel('');
   };
   // In the IDE view the column beside the code holds the chat, or source control or activity in its place.
-  const ideSide = changesOpen ? 'changes' : activityOpen ? 'activity' : ideChat ? 'chat' : 'none';
+  const ideSide = changesOpen ? 'changes' : activityOpen ? 'activity' : toolPanel ? 'tool' : ideChat ? 'chat' : 'none';
   const toggleIdeView = () => {
     if (!ideAvailable) return;
     setIdeRequested(!ideView);
@@ -1307,12 +1397,12 @@ export default function HandworkHarness() {
   };
   const toggleIdeChat = () => {
     const showing = ideSide === 'chat';
-    setIdeChat(!showing); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false);
+    setIdeChat(!showing); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false); setToolPanel('');
     if (!showing) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-slot="prompt-bar-input"]')?.focus());
   };
   // Where there is no room beside the chat (or the code), a side panel floats over it as a sheet;
   // the stylesheet marks that with --hw-overlay. Reaching back to what it covers puts it away.
-  const sidePanelOpen = ideView ? ideSide !== 'none' : filesOpen || changesOpen || activityOpen;
+  const sidePanelOpen = ideView ? ideSide !== 'none' : filesOpen || changesOpen || activityOpen || !!toolPanel;
   useEffect(() => {
     const body = workspaceBody.current;
     if (!sidePanelOpen || !body) return;
@@ -1324,11 +1414,12 @@ export default function HandworkHarness() {
       const floating = sheets();
       if (!floating.length || floating.some(sheet => sheet.contains(target)) || target.closest('.handwork-review-resize, .handwork-ide-chat-reveal')) return;
       if (ideView && ideSide === 'chat') setIdeChat(false);
-      else { setFilesOpen(false); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false); }
+      else { setFilesOpen(false); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false); setToolPanel(''); }
     };
     document.addEventListener('pointerdown', outside, true);
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [sidePanelOpen, ideView, ideSide]);
+  const toolShown = !filesOpen && !changesOpen && !activityOpen ? toolPanel : '';
   // Files named in the chat open in the editor beside it, when they are in the project.
   const openFileTarget = (file: FileTarget) => {
     const root = (ideView ? ideProject : workspace).replace(/[\\/]+$/, '');
@@ -1361,8 +1452,11 @@ export default function HandworkHarness() {
   // Merge saved activity into open tabs, then sort every sidebar group by recency.
   const recents: SavedSession[] = sortChatsByRecency(mergeSidebarChats(
     tabs.map(tab => isPlaceholderTitle(tab.label) ? { ...tab, label: sessions.find(session => session.id === tab.id)?.label ?? tab.label } : tab),
-    sessions, projects,
+    // A side chat is listed once it has a tab of its own, or while it waits for an answer.
+    sessions.filter(session => !chatPreferences[session.id]?.side || session.id === sessionId || !!permissionCache.current.get(session.id)?.length), places,
   ).map(chat => ({ ...chat, label: chatPreferences[chat.id]?.title || chatTitle(chat.label, (chat.id === sessionId ? conversation : chatCache.current.get(chat.id))?.entries.find(entry => entry.kind === 'user')?.text), pinned: chatPreferences[chat.id]?.pinned ?? chat.pinned ?? false, archived: chatPreferences[chat.id]?.archived ?? chat.archived ?? false })));
+  // Unread marks set by hand are kept with the chat, so they outlast a restart.
+  const unread = new Set([...unreadSessions, ...recents.filter(chat => chatPreferences[chat.id]?.unread && chat.id !== shownSession).map(chat => chat.id)]);
   const chatRows = collapseChatVersions(recents, chatPreferences, shownSession);
   // Versions of one chat share a scroller: they agree up to the edited turn, so the place you were reading stays put.
   const scrollKey = shownSession ? [...chatIds(shownSession)].sort()[0] ?? shownSession : '';
@@ -1382,7 +1476,7 @@ export default function HandworkHarness() {
   }, [shownSession, pendingChat]);
   // A chat being started greets with the project it starts in.
   const greetingProject = writable ? pendingChat?.workspace ?? '' : workspace;
-  const workspaceName = greetingProject.split("/").filter(Boolean).pop() || greetingProject;
+  const workspaceName = projectName(homeOf(greetingProject));
   const landing = writable ? !firstMessage : !pendingChat && conversation.entries.length === 0 && !busy;
   // A project's landing says where the work happens: its folder, branch and uncommitted changes.
   const [landingBranch, setLandingBranch] = useState<{ workspace: string; branch: string | null }>();
@@ -1517,6 +1611,7 @@ export default function HandworkHarness() {
     setRestoredQueues(current => { if (!current.has(id)) return current; const next = new Set(current); next.delete(id); return next; });
   }
   function dispatchQueued(target: string, next: QueuedMessage) {
+    interrupting.current.delete(target);
     if (removedChats.current.has(target)) return;
     editQueue(target, items => items.filter(item => item.id !== next.id));
     const command = queuedCommand(next) ? parseSlashCommand(next.text) : null;
@@ -1645,6 +1740,254 @@ export default function HandworkHarness() {
       default: { const tab = numberedTab(tabs, Number(action)); if (tab && !picking) open(tab); }
     }
   }
+  /** Shows one of the side tools, or puts it away when it is already there. */
+  function openTool(panel: ToolPanel, toggle = false) {
+    if (toggle && toolPanel === panel) { closeReviewPanel(); return; }
+    setFilesOpen(false); setChangesOpen(false); setActivityOpen(false); setActivityRequested(false);
+    setToolPanel(panel);
+  }
+  function openSide(question = '', send = false) { openTool('side'); setSideSeed({ text: question, at: Date.now(), send }); }
+  /** Hands text to the chat's composer, for the person to read and send. */
+  function insertDraft(body: string) {
+    setDraft(current => current.trim() ? `${current.trimEnd()}\n\n${body}` : body);
+    if (ideView && ideSide !== 'chat' && ideSide !== 'tool') { setIdeChat(true); setChangesOpen(false); setActivityOpen(false); }
+    focusComposer();
+  }
+  /** A new chat in the same folder that carries this conversation along as a file. */
+  async function forkChat(id: string, turn: number | null = null) {
+    if (!api || !id) return;
+    const from = recents.find(chat => chat.id === id);
+    try {
+      const { title, text: transcript } = await api.chatTranscript(id, turn);
+      drafts.current.set('', { text: '', files: [textAttachment(`${title.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'Chat'}.md`, transcript, 'text/markdown')] });
+      openNewTab(from?.workspace ?? workspace);
+      setNotice('The earlier conversation is attached. Say what to do next.');
+      focusComposer();
+    } catch (cause) { setError(cleanError(cause)); }
+  }
+  async function settleChat(chat: SavedSession, settled: boolean) {
+    try {
+      const saving = updateChatVersions(chat.id, { settledAt: settled ? Date.now() : null, ...(settled ? { unread: false } : {}) });
+      if (settled) { markChatRead(chat.id); clearIssue(chat.id); if (chat.id !== shownSession) setTabs(current => current.filter(tab => tab.id !== chat.id)); }
+      await saving;
+    } catch (cause) { setError(cleanError(cause)); }
+  }
+  async function snoozeChat(chat: SavedSession, until: number | null) {
+    const message = until ? `Snoozed “${chat.label}”.` : '';
+    try {
+      const saving = updateChatVersions(chat.id, { snoozedUntil: until, snoozedAt: until ? Date.now() : null });
+      if (message) { setNotice(message); setNoticeAction({ notice: message, label: 'Undo', run: () => void snoozeChat(chat, null) }); }
+      await saving;
+    } catch (cause) { setError(cleanError(cause)); }
+  }
+  async function retitleChat(chat: SavedSession) {
+    if (!api) return;
+    setNotice('Writing a title…');
+    try { const { title } = await api.regenerateTitle(chat.id); await updateChatVersions(chat.id, { title }); setNotice(`Renamed to “${title}”.`); }
+    catch (cause) { setNotice(''); setError(cleanError(cause)); }
+  }
+  /** Runs a project's command in its own terminal, because the person clicked it. */
+  function runAction(action: ProjectAction, folder = drawerProject) {
+    if (!api || !folder) return;
+    setTerminalOpen(true);
+    setTerminalRun({ command: action.command, title: action.name, workspace: folder, at: Date.now() });
+    if (!action.previewUrl) return;
+    const url = action.previewUrl, until = Date.now() + 30_000;
+    // The page opens once its server answers, or after a while anyway so its error can be seen.
+    const open = async () => {
+      const ready = await api.browserTargets().then(targets => targets.some(target => { try { return new URL(target.url).port === new URL(url).port; } catch { return false; } })).catch(() => false);
+      if (!ready && Date.now() < until) { setTimeout(() => void open(), 1500); return; }
+      openTool('browser');
+      try {
+        const page = (await api.browserState()).tabs.find(tab => tab.url.replace(/\/$/, '').startsWith(url.replace(/\/$/, '')));
+        if (page) { await api.browserSelect(page.id); await api.browserAction('reload'); } else await api.browserOpen(url, true);
+      } catch (cause) { setError(cleanError(cause)); }
+    };
+    setTimeout(() => void open(), 1000);
+  }
+  function saveStash(next: typeof stash) { setStash(next); try { localStorage.setItem(STASH_KEY, JSON.stringify(next)); } catch { setNotice('Drafts set aside can’t be saved right now. They last until Handwork closes.'); } }
+  function useStash(id: string) {
+    const item = stash.find(entry => entry.id === id);
+    if (!item) return;
+    // What was being written takes the place of what comes back.
+    const rest = stash.filter(entry => entry.id !== id);
+    saveStash(draft.trim() ? addToStash(rest, draft, Date.now(), crypto.randomUUID()) : rest);
+    setDraft(item.text); focusComposer();
+  }
+  function stashDraft() {
+    if (draft.trim()) { saveStash(addToStash(stash, draft, Date.now(), crypto.randomUUID())); setDraft(''); setNotice(`Set aside. Press ${shortcutLabel(bindingOf(KEY_COMMANDS.find(item => item.id === 'stash')!, preferences?.app.keybindings))} in an empty message to bring it back.`); }
+    else if (stash.length) useStash(stash[0].id);
+  }
+  function goThroughHistory(by: 1 | -1) {
+    const next = stepHistory(viewHistory.current, by, id => recents.some(chat => chat.id === id) || tabs.some(tab => tab.id === id));
+    if (!next) return;
+    viewHistory.current = next;
+    const id = next.ids[next.index], chat = recents.find(item => item.id === id) ?? tabs.find(item => item.id === id);
+    if (chat) openChat({ ...chat, label: chatPreferences[chat.id]?.title || chat.label });
+  }
+  useEffect(() => { viewHistory.current = visit(viewHistory.current, shownSession); }, [shownSession]);
+  function jumpToTurn(by: 1 | -1) {
+    const viewport = document.querySelector<HTMLElement>('.handwork-message-viewport');
+    if (!viewport) return;
+    const top = viewport.getBoundingClientRect().top + 24;
+    const turns = [...viewport.querySelectorAll<HTMLElement>('.handwork-transcript > [data-from="user"]')];
+    const target = by < 0 ? turns.findLast(turn => turn.getBoundingClientRect().top < top - 8) : turns.find(turn => turn.getBoundingClientRect().top > top + 8);
+    if (target) viewport.scrollBy({ top: target.getBoundingClientRect().top - top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    else if (by > 0) viewport.scrollTo({ top: viewport.scrollHeight });
+  }
+  function runKeyCommand(id: string) {
+    switch (id) {
+      case 'palette': setPaletteOpen(open => !open); break;
+      case 'new-chat': runTabAction('new'); break;
+      case 'attention': case 'details': runTabAction(id); break;
+      case 'next-tab': runTabAction('next'); break;
+      case 'previous-tab': runTabAction('previous'); break;
+      case 'reopen-tab': runTabAction('reopen'); break;
+      case 'close-tab': runTabAction('close'); break;
+      case 'shortcuts': setShortcutsOpen(true); break;
+      case 'code-view': toggleIdeView(); break;
+      case 'find': openFind(); break;
+      case 'sidebar': if (narrowSidebar) setNarrowSidebarOpen(open => !open); else setSidebarCollapsed(value => !value); break;
+      case 'back': goThroughHistory(-1); break;
+      case 'forward': goThroughHistory(1); break;
+      case 'terminal': if (workspace) setTerminalOpen(open => !open); else setNotice('Open a project to use its terminal.'); break;
+      case 'changes': if (showProjectTools || ideView) { setChangesOpen(value => !value); setActivityOpen(false); setFilesOpen(false); } break;
+      case 'browser': openTool('browser', true); break;
+      case 'github': if (changesProject) openTool('github', true); else setNotice('Open a project to see its pull requests.'); break;
+      case 'side-chat': openTool('side', true); break;
+      case 'previous-turn': jumpToTurn(-1); break;
+      case 'next-turn': jumpToTurn(1); break;
+      case 'stash': stashDraft(); break;
+    }
+  }
+  // Changed shortcuts are read before every other handler, so their old keys stop working too.
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.isComposing || onboarding) return;
+      const result = resolveKey(chordOf(event, isMac), preferences?.app.keybindings, { code: ideView });
+      if (!result.run && !result.block) return;
+      // Find uses these keys for the previous match while it is open.
+      if (result.run === 'github' && find.open) return;
+      if (result.run && result.run !== 'palette' && document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (result.run && settingsOpen && result.run !== 'shortcuts' && result.run !== 'palette') return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (result.run && !event.repeat) runKeyCommand(result.run);
+    };
+    window.addEventListener('keydown', press, true);
+    return () => window.removeEventListener('keydown', press, true);
+  });
+  // Files, Changes and Activity take the panel back when they are asked for.
+  useEffect(() => { if (filesOpen || changesOpen || activityOpen) setToolPanel(''); }, [filesOpen, changesOpen, activityOpen]);
+  const drawerProject = ideView ? ideProject : chatProject;
+  useEffect(() => {
+    if (!api?.listProjectActions || !drawerProject || (pendingChat && !ideView)) return;
+    let active = true;
+    void api.listProjectActions(drawerProject).then(result => { if (active) setProjectActions({ workspace: drawerProject, actions: result.actions }); }).catch(() => { if (active) setProjectActions({ workspace: drawerProject, actions: [] }); });
+    return () => { active = false; };
+    // A reply may have edited the project's own list of actions.
+  }, [api, drawerProject, pendingChat, ideView, actionsVersion, replies]);
+  const actions = projectActions.workspace === drawerProject ? projectActions.actions : [];
+  useEffect(() => {
+    if (!api?.listCheckpoints || !sessionId) return;
+    let active = true;
+    void api.listCheckpoints(sessionId).then(items => { if (active) setCheckpoints({ session: sessionId, items }); }).catch(() => {});
+    return () => { active = false; };
+  }, [api, sessionId, checkpointVersion]);
+  const turnCheckpoints = useMemo(() => checkpoints.session === sessionId && !pendingChat ? matchCheckpoints(conversation.entries.filter(entry => entry.kind === 'user').map(entry => entry.rawText ?? entry.text), checkpoints.items) : undefined, [checkpoints, sessionId, pendingChat, conversation.entries]);
+  function restored(result: { files: number; undo?: string }) {
+    const target = sessionId;
+    const message = result.files ? `Restored ${result.files} ${result.files === 1 ? 'file' : 'files'}.` : 'Those files were already as they were before.';
+    setNotice(message); setReplies(value => value + 1); projectChangeState.refresh();
+    if (result.undo && api) { const undo = result.undo; setNoticeAction({ notice: message, label: 'Undo', run: () => void api.restoreCheckpoint(target, undo, 'reply').then(() => { setNotice('Put back.'); setReplies(value => value + 1); projectChangeState.refresh(); }).catch(cause => setError(cleanError(cause))) }); }
+  }
+  // After a reply, one likely next message waits in the empty composer.
+  useEffect(() => {
+    if (!replies || !api?.suggestNextPrompt || !sessionId || busy || preferences?.app.nextPrompt !== true) return;
+    let active = true;
+    const target = sessionId;
+    void api.suggestNextPrompt(target).then(result => { if (active) setNextPrompt({ session: target, text: result.text }); }).catch(() => {});
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replies]);
+  useEffect(() => { if (busy) setNextPrompt({ session: '', text: '' }); }, [busy]);
+  // A link can fill in a new message but never sends it.
+  useEffect(() => {
+    if (!draftPrompt || !api || !startupReady || picking) return;
+    const { text: body, project } = draftPrompt;
+    setDraftPrompt(undefined);
+    drafts.current.set('', { text: body, files: [] });
+    openNewTab(places.includes(project) ? project : '');
+    setNotice('This message came from a link. Read it before you send it.');
+    focusComposer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftPrompt, api, startupReady, picking]);
+  // Files, issues and pull requests load the first time they are asked for with @ or #.
+  useEffect(() => {
+    if (!api || !lookup || !chatProject || pendingChat) return;
+    let active = true;
+    if (lookup === 'mention') void api.indexProjectFiles(chatProject).then(result => { if (active) setProjectFiles({ workspace: chatProject, files: result.files }); }).catch(() => {});
+    else if (references.workspace !== chatProject) void Promise.allSettled([api.listPullRequests(chatProject, 'open'), api.listIssues(chatProject, 'open')]).then(([pulls, issues]) => {
+      if (active) setReferences({ workspace: chatProject, items: [...(pulls.status === 'fulfilled' ? pulls.value.map(item => ({ number: item.number, title: item.title, url: item.url, pull: true })) : []), ...(issues.status === 'fulfilled' ? issues.value.map(item => ({ number: item.number, title: item.title, url: item.url, pull: false })) : [])].sort((a, b) => b.number - a.number) });
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, lookup, chatProject, pendingChat]);
+  const mentionItems = useMemo(() => {
+    const query = lookupText, base = (file: string) => file.slice(file.lastIndexOf('/') + 1).toLowerCase();
+    const files = projectFiles.workspace === chatProject ? projectFiles.files.filter(file => file.toLowerCase().includes(query)) : [];
+    files.sort((a, b) => Number(base(b).startsWith(query)) - Number(base(a).startsWith(query)) || Number(base(b).includes(query)) - Number(base(a).includes(query)) || a.length - b.length);
+    return [
+      ...files.slice(0, 30).map(file => ({ id: `file:${file}`, label: file, icon: <FileCode aria-hidden /> })),
+      ...recents.filter(chat => chat.id !== shownSession && !chat.archived && !isPlaceholderTitle(chat.label) && chat.label.toLowerCase().includes(query)).slice(0, 8).map(chat => ({ id: `chat:${chat.id}`, label: chat.label, description: 'Attach this chat', icon: <MessageSquare aria-hidden /> })),
+      ...projects.filter(project => project !== homeProject && project.toLowerCase().includes(query)).slice(0, 5).map(project => ({ id: `project:${project}`, label: projectName(project), description: project, icon: <Folder aria-hidden /> })),
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectFiles, lookupText, chatProject, sessions, projects, shownSession]);
+  const referenceItems = references.workspace === chatProject ? references.items.slice(0, 200).map(item => ({ id: `ref:${item.number}`, label: String(item.number), description: item.title, icon: item.pull ? <GitPullRequest aria-hidden /> : <CircleAlert aria-hidden /> })) : [];
+  /** Swaps what a suggestion typed for what it stands for. */
+  const replaceToken = (token: string, value: string) => setDraft(current => { const index = current.lastIndexOf(token); return index < 0 ? current : current.slice(0, index) + value + current.slice(index + token.length); });
+  function useMention(id: string, label: string) {
+    if (id.startsWith('project:')) { replaceToken(`@${label} `, `${id.slice(8)} `); return; }
+    if (id.startsWith('ref:')) { const item = references.items.find(entry => `ref:${entry.number}` === id); if (item) replaceToken(`#${label} `, `#${item.number} (${item.url}) `); return; }
+    if (!id.startsWith('chat:') || !api) return;
+    replaceToken(`@${label} `, `“${label}” `);
+    void api.chatTranscript(id.slice(5), null).then(result => stageFiles([textAttachment(`${result.title.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'Chat'}.md`, result.text, 'text/markdown')])).catch(cause => setError(cleanError(cause)));
+  }
+  /** Up in an empty composer brings back what was sent before, like a shell; Alt+Up takes back the last queued message. */
+  function composerKey(event: React.KeyboardEvent<HTMLTextAreaElement>): boolean {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'v') { plainPaste.current = Date.now(); return false; }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false;
+    if (event.altKey && event.key === 'ArrowUp' && !event.metaKey && !event.ctrlKey && queue.length) { editQueued(queue[queue.length - 1]); return true; }
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return false;
+    const sent = shownConversation.entries.filter(entry => entry.kind === 'user' && entry.text.trim()).map(entry => entry.text);
+    const browsing = recall.current.index >= 0 && draft === recall.current.text;
+    if ((!browsing && draft) || (!browsing && event.key === 'ArrowDown') || !sent.length) return false;
+    const index = browsing ? recall.current.index + (event.key === 'ArrowUp' ? -1 : 1) : sent.length - 1;
+    if (index < 0) return true;
+    const value = sent[index] ?? '';
+    recall.current = value ? { index, text: value } : { index: -1, text: '' };
+    setDraft(value);
+    return true;
+  }
+  function editQueued(item: QueuedMessage) {
+    editQueue(sessionId, items => items.filter(entry => entry.id !== item.id));
+    setDraft(current => current.trim() ? `${current.trimEnd()}\n\n${item.text}` : item.text);
+    stageFiles(item.files);
+    focusComposer();
+  }
+  /** Stops this reply and sends one queued message in its place; the rest still follow in order. */
+  async function interruptWith(item: QueuedMessage) {
+    const target = sessionId;
+    if (!api || !running.current.has(target)) return;
+    interrupting.current.add(target);
+    editQueue(target, items => [item, ...items.filter(entry => entry.id !== item.id)]);
+    resumeQueue(target);
+    try { await api.cancel(target); if (activeSession.current === target) setPermissions([]); }
+    catch (cause) { interrupting.current.delete(target); setError(cleanError(cause)); }
+  }
+  const reviewNotes = useMemo(() => ({ notes, add: (note: Omit<DiffComment, 'id'>) => setNotes(current => [...current, { ...note, id: crypto.randomUUID() }]), remove: (id: string) => setNotes(current => current.filter(note => note.id !== id)) }), [notes]);
+  /** Review notes go out with the message they were left for. */
+  const withNotes = (body: string) => { if (!notes.length) return body; setNotes([]); return [body, reviewMessage(notes)].filter(Boolean).join('\n\n'); };
   useEffect(() => {
     if (!tabRequest) return;
     setTabRequest(undefined);
@@ -1720,6 +2063,8 @@ export default function HandworkHarness() {
     id: name, label: name, description: commands.find(item => item.name === command.name)?.description || command.description,
     hint: command.input, icon: commandIcons[command.category] || <SettingsIcon aria-hidden />,
   })));
+  const keysFor = (id: string) => bindingOf(KEY_COMMANDS.find(item => item.id === id)!, preferences?.app.keybindings) || undefined;
+  slashItems.push(...DESKTOP_COMMANDS.filter(command => !slashItems.some(item => item.label === command.name)).map(command => ({ id: command.name, label: command.name, description: command.description, hint: command.hint, icon: <MessagesSquare aria-hidden /> })));
   const paletteActions: PaletteAction[] = [
     ...desktopSlashCommands.map(command => ({ id: `slash:${command.name}`, label: `/${command.name}`, description: command.description, group: 'commands' as const, icon: commandIcons[command.category] || <SettingsIcon aria-hidden />, keywords: command.aliases.map(alias => `/${alias}`).join(' '), disabled: blocked || !api, run: () => { void runCommand(command.name, '').catch(cause => setError(String(cause))); } })),
     { id: "new-chat", label: "New chat", icon: <SquarePen aria-hidden />, shortcut: "Mod+N", keywords: "start conversation", disabled: blocked || !api, run: () => void sessionAction("chat") },
@@ -1746,6 +2091,21 @@ export default function HandworkHarness() {
     { id: "chat-details", label: "Chat details", icon: <Info aria-hidden />, shortcut: "Mod+I", keywords: "model provider instructions agents context tokens folders permissions attachments", disabled: !api || !sessionId, run: () => setDetailsOpen(true) },
     ...(attention.some(item => item.kind !== "running") ? [{ id: "next-attention", label: "Next chat that needs you", description: attention.find(item => item.kind !== "running")?.label, icon: <Hand aria-hidden />, shortcut: "Mod+Shift+A", keywords: "approval failed paused blocked attention", run: goToNextAttention }] : []),
     ...(closedTabs.current.length ? [{ id: "reopen-tab", label: "Reopen closed tab", icon: <History aria-hidden />, shortcut: "Mod+Shift+T", keywords: "undo close tab restore", run: () => runTabAction("reopen") }] : []),
+    { id: "browser", label: toolPanel === 'browser' ? "Hide browser" : "Browser", icon: <Globe aria-hidden />, group: "view", shortcut: keysFor('browser'), keywords: "web page preview localhost screenshot element", disabled: !api, run: () => openTool('browser', true) },
+    { id: "side-chat", label: "Ask on the side", icon: <MessagesSquare aria-hidden />, shortcut: keysFor('side-chat'), keywords: "btw side chat question", disabled: !api || !sessionId, run: () => openSide() },
+    ...(changesProject ? [{ id: "github", label: "Pull requests and issues", icon: <GitPullRequest aria-hidden />, group: "view" as const, shortcut: keysFor('github'), keywords: "github pr review merge checks bug", run: () => openTool('github', true) }] : []),
+    ...(drawerProject ? [{ id: "terminal", label: terminalOpen ? "Hide terminal" : "Terminal", icon: <SquareTerminal aria-hidden />, group: "view" as const, shortcut: ideView ? 'Control+`' : keysFor('terminal'), keywords: "shell console command line", run: () => setTerminalOpen(open => !open) },
+      { id: "add-action", label: "Add a project action…", icon: <CodeXml aria-hidden />, keywords: "script run command button", run: () => setEditingAction({}) }] : []),
+    ...actions.map(action => { const { icon: ActionIcon } = ACTION_ICONS[action.icon]; return { id: `action-${action.id}`, label: action.name, description: action.command, icon: <ActionIcon aria-hidden />, keywords: 'run project action script', run: () => runAction(action) }; }),
+    ...(homeProject && projects.includes(homeProject) ? [{ id: "new-worktree", label: "New worktree…", icon: <GitBranchPlus aria-hidden />, keywords: "branch parallel copy checkout", run: () => setWorktreeProject(homeProject) }] : []),
+    { id: "clone", label: "Clone a repository…", icon: <Download aria-hidden />, keywords: "git github download project", disabled: !api, run: () => setCloning(true) },
+    { id: "schedule", label: "Scheduled messages", icon: <CalendarClock aria-hidden />, keywords: "cron recurring automation task repeat", disabled: !api, run: () => { setSettingsSection('scheduled'); setSettingsOpen(true); } },
+    { id: "usage", label: "Usage", icon: <Gauge aria-hidden />, keywords: "tokens cost statistics heatmap", disabled: !api, run: () => { setSettingsSection('usage'); setSettingsOpen(true); } },
+    ...(activeChat && conversation.entries.length ? [
+      { id: "fork", label: "Continue in a new chat", icon: <GitFork aria-hidden />, keywords: "fork branch copy conversation", disabled: blocked || busy, run: () => void forkChat(activeChat.id) },
+      { id: "retitle", label: "Write a new title", icon: <Sparkles aria-hidden />, keywords: "rename generate regenerate name", disabled: busy, run: () => void retitleChat(activeChat) },
+      { id: "copy-chat", label: "Copy chat as Markdown", icon: <BookText aria-hidden />, keywords: "clipboard transcript share", run: () => void api?.chatTranscript(activeChat.id, null).then(result => navigator.clipboard.writeText(result.text)).then(() => setNotice('Chat copied.')).catch(cause => setError(cleanError(cause))) }] : []),
+    ...(draft.trim() || stash.length ? [{ id: "stash", label: draft.trim() ? "Set draft aside" : "Bring back a draft", icon: <Layers aria-hidden />, shortcut: keysFor('stash'), keywords: "stash save later message", run: stashDraft }] : []),
     { id: "settings", label: "Settings", icon: <SettingsIcon aria-hidden />, shortcut: "Mod+,", keywords: "preferences options", run: () => setSettingsOpen(true) },
     { id: "shortcuts", label: "Keyboard shortcuts", icon: <Keyboard aria-hidden />, shortcut: "Mod+/", keywords: "keys hotkeys keybindings help reference", run: () => setShortcutsOpen(true) },
     ...(showProjectTools ? [
@@ -1776,12 +2136,7 @@ export default function HandworkHarness() {
     {queue.length > 0 && !pendingChat && <HandworkQueue items={queue} paused={queuePaused} restored={restoredQueues.has(sessionId)} busy={busy}
       onResume={() => resumeQueue(sessionId)}
       onSendNow={() => resumeQueue(sessionId)}
-      onEdit={item => {
-        editQueue(sessionId, items => items.filter(entry => entry.id !== item.id));
-        setDraft(current => current.trim() ? `${current.trimEnd()}\n\n${item.text}` : item.text);
-        stageFiles(item.files);
-        focusComposer();
-      }}
+      onEdit={editQueued} onMove={(item, by) => editQueue(sessionId, items => moveItem(items, item.id, by))} onInterrupt={item => void interruptWith(item)}
       onRemove={item => editQueue(sessionId, items => items.filter(entry => entry.id !== item.id))}
       onClear={() => {
         const target = sessionId; const removed = queue;
@@ -1792,17 +2147,25 @@ export default function HandworkHarness() {
       }} />}
     {viewedChat?.archived && <div className="handwork-archived-banner" role="status"><Archive aria-hidden width={14} height={14} /><span>This chat is archived. Sending a message restores it.</span><Button size="xs" variant="outline" onClick={() => void archiveChat(viewedChat, false)}><ArchiveRestore aria-hidden width={12} height={12} />Restore</Button></div>}
     {landing && <HandworkProjectTab project={greetingProject} projects={projects} disabled={!api || picking} onChoose={chooseProject} onOpenProject={openProject}
+      home={worktreeMap.get(greetingProject)?.project} onNewWorktree={projects.includes(homeOf(greetingProject)) ? () => setWorktreeProject(homeOf(greetingProject)) : undefined}
       branch={landingBranch?.workspace === greetingProject ? landingBranch.branch : undefined} changes={landingDirty} />}
-    <PromptBar sendKey={preferences?.app.sendKey} value={draft} onValueChange={setDraft} hasExternalAttachments={attachments.length > 0} placeholder={busy && !pendingChat ? "Queue a follow-up…" : shownConversation.entries.length ? "Reply to Handwork…" : workspaceName ? "Describe a task or ask a question…" : "Ask Handwork…"}
+    <PromptBar sendKey={preferences?.app.sendKey} value={draft} onValueChange={setDraft} hasExternalAttachments={attachments.length > 0 || notes.length > 0}
+      mentions={mentionItems} references={referenceItems} onSuggestionQuery={query => { setLookup(query && query.kind !== 'command' ? query.kind : ''); setLookupText(query?.text ?? ''); }} onInputKey={composerKey}
+      suggestedText={!busy && !blocked && nextPrompt.session === sessionId && !attachments.length ? nextPrompt.text || undefined : undefined} placeholder={busy && !pendingChat ? "Queue a follow-up…" : shownConversation.entries.length ? "Reply to Handwork…" : workspaceName ? "Describe a task or ask a question…" : "Ask Handwork…"}
       onQueue={busy && !pendingChat ? ({ text: queued }) => {
         dictation.cancel();
+        // A side question doesn't wait for this reply.
+        const aside = parseSlashCommand(queued);
+        if (aside && (aside.name === 'side' || aside.name === 'btw')) { openSide(aside.args, true); return; }
+        queued = aside && !attachments.length ? queued : withNotes(queued);
         const target = sessionId;
         editQueue(target, items => [...items, { id: crypto.randomUUID(), text: queued, files: attachments, queuedAt: Date.now() }]);
         setAttachments([]); setRejectedFiles([]);
       } : undefined}
       disabled={!api || picking || recoveringDraft || (!pendingChat && (working || navigating || !sessionId))} submitDisabled={writable ? !api || !!firstMessage : unavailable || blocked} onStop={busy && !pendingChat ? () => void cancel() : undefined}
       commands={pendingChat ? [] : [...slashItems, ...prompts.map(prompt => ({ id: `prompt:${prompt.id}`, label: promptSlug(prompt), description: prompt.title, icon: <BookText /> }))]}
-      onItemSelect={item => {
+      onItemSelect={(item, kind) => {
+        if (kind !== 'command') { useMention(item.id, item.label); return; }
         const prompt = item.id.startsWith("prompt:") ? prompts.find(entry => `prompt:${entry.id}` === item.id) : undefined;
         if (!prompt) {
           // A menu selection is an action, not text that needs another press of Send.
@@ -1819,14 +2182,24 @@ export default function HandworkHarness() {
       onPaste={event => {
         if (blocked) return;
         const files = Array.from(event.clipboardData.files);
+        const pasted = files.length ? '' : event.clipboardData.getData('text/plain');
+        if (pasted && isLargePaste(pasted) && Date.now() - plainPaste.current > 1000 && attachmentsRef.current.length < 10) {
+          event.preventDefault();
+          stageFiles([textAttachment('Pasted text.txt', pasted)]);
+          setNotice(`Long text added as a file. ${shortcutLabel('Mod+Shift+V')} pastes it into the message instead.`);
+          return;
+        }
         if (!files.length) return;
         event.preventDefault();
         void stageDroppedFiles(files).catch(cause => setError(String(cause)));
       }}
       onSubmit={({ text }) => {
         dictation.cancel();
-        const command = attachments.length ? null : parseSlashCommand(text);
+        const typed = parseSlashCommand(text);
+        // A side question leaves staged files where they are; other commands can't take any.
+        const command = attachments.length && typed?.name !== 'side' && typed?.name !== 'btw' ? null : typed;
         if (command) { void runCommand(command.name, command.args).catch(cause => { setError(String(cause)); setDraft(current => current || text); }); return; }
+        text = withNotes(text);
         if (writable && pendingChat) {
           setFirstMessage({ text, files: attachmentsRef.current, context: contextAttachments(), request: pendingChat });
           setDraft(''); setAttachments([]); attachmentsRef.current = []; setRejectedFiles([]);
@@ -1835,7 +2208,10 @@ export default function HandworkHarness() {
         const target = sessionId;
         void send(text, undefined, { context: contextAttachments() }).catch(() => { if (activeSession.current === target) setDraft(current => current || text); });
       }}
-      attachmentPreview={(attachments.length > 0 || rejectedFiles.length > 0 || sharedContext) && <>{sharedContext && <div className="handwork-editor-context">
+      attachmentPreview={(attachments.length > 0 || rejectedFiles.length > 0 || sharedContext || notes.length > 0) && <>{notes.length > 0 && <div className="handwork-editor-context">
+        <HoverTooltip content={notes.map(note => `${note.path}:${note.line} ${note.text}`).join('\n')}><span className="handwork-editor-context-chip"><GitCompare aria-hidden width={13} height={13} /><span className="handwork-editor-context-name">{notes.length} review {notes.length === 1 ? 'note' : 'notes'}</span></span></HoverTooltip>
+        <button type="button" className="handwork-editor-context-remove" aria-label="Remove review notes" title="Remove review notes" onClick={() => setNotes([])}><IconClose size={12} /></button>
+      </div>}{sharedContext && <div className="handwork-editor-context">
         <HoverTooltip content={`${sharedContext.selection ? 'The selection' : 'This file'} goes with your message${sharedContext.selection ? '' : `. Select lines, or press ${shortcutLabel("Mod+L")}, to send just those`}.`}>
           <span className="handwork-editor-context-chip">{sharedContext.selection ? <TextSelect aria-hidden width={13} height={13} /> : <FileCode aria-hidden width={13} height={13} />}
             <span className="handwork-editor-context-name">{sharedContext.path.split('/').pop()}</span>
@@ -1852,6 +2228,9 @@ export default function HandworkHarness() {
           <MenuSeparator />
           <MenuItem onClick={() => setLibrary({ open: true })}><BookText aria-hidden />Saved prompts…<MenuShortcut>/</MenuShortcut></MenuItem>
           <MenuItem disabled={!draft.trim()} onClick={() => setLibrary({ open: true, draft })}><Bookmark aria-hidden />Save as prompt…</MenuItem>
+          <MenuSeparator />
+          <MenuItem disabled={!draft.trim()} onClick={stashDraft}><Layers aria-hidden />Set draft aside{keysFor('stash') && <MenuShortcut>{shortcutLabel(keysFor('stash')!)}</MenuShortcut>}</MenuItem>
+          {stash.slice(0, 6).map(item => <MenuItem key={item.id} className="handwork-draft-recovery-item" title={item.text.slice(0, 400)} onClick={() => useStash(item.id)}><Undo2 aria-hidden /><span>{item.text.trim().slice(0, 60)}</span></MenuItem>)}
         </MenuPopup>
       </Menu>}
       actions={<>
@@ -1865,7 +2244,7 @@ export default function HandworkHarness() {
   // Open chats and their details; in the IDE view they head the chat column instead of the title row.
   // A chat being started has its tab at once, until its session takes its place.
   const openTabs = startingChat ? [...tabs, { id: STARTING_TAB, label: 'New chat', workspace: pendingChat?.workspace }] : tabs;
-  const chatTabs = <HandworkTabs tabs={freshChat ? openTabs.filter(tab => tab.id !== (startingChat ? STARTING_TAB : shownSession)) : openTabs} activeId={startingChat ? STARTING_TAB : shownSession} titleOf={tab => chatPreferences[tab.id]?.title || tab.label} running={runningSessions} unread={unreadSessions} attention={attentionKinds}
+  const chatTabs = <HandworkTabs tabs={freshChat ? openTabs.filter(tab => tab.id !== (startingChat ? STARTING_TAB : shownSession)) : openTabs} activeId={startingChat ? STARTING_TAB : shownSession} titleOf={tab => chatPreferences[tab.id]?.title || tab.label} running={runningSessions} unread={unread} attention={attentionKinds}
     selectDisabled={picking || !api} closeDisabled={picking || !api} newDisabled={picking || !api}
     onSelect={tab => { if (tab.id !== STARTING_TAB) openChat({ ...tab, label: chatPreferences[tab.id]?.title || tab.label }); }} onClose={id => { if (id !== STARTING_TAB) closeTab(id); }}
     onNew={() => chooseProject(workspace)} />;
@@ -1909,14 +2288,16 @@ export default function HandworkHarness() {
       // The toggle in a floating sidebar keeps it open.
       onCollapsedChange={collapsed => { if (narrowSidebar) { setNarrowSidebarOpen(peekable || !collapsed); setSidebarPeek(false); } else if (peekable) { window.clearTimeout(peekTimer.current); setDocking(sidebarPeek); setSidebarCollapsed(false); setSidebarPeek(false); } else setSidebarCollapsed(collapsed); }}
       data-peek={peekable && sidebarPeek ? "" : undefined} data-ide-rail={sidebarAway && !sidebarPeek ? "" : undefined} data-float={sidebarAway && sidebarFloat ? "" : undefined} onPointerEnter={peekable ? () => peek(true) : undefined} onPointerLeave={peekable ? () => peek(false) : undefined} collapsedFooter={peekable ? <span className="handwork-sidebar-edge" aria-hidden><i /></span> : undefined} className="handwork-sidebar" header={<div className="handwork-sidebar-heading"><span className="handwork-mark-tile" aria-hidden><HandworkMark /></span><h1 data-slot="handwork-brand" className="handwork-brand">Handwork</h1></div>}
-      items={settingsOpen || ideView ? [] : [{ id: 'search', label: 'Search chats', icon: <Search aria-hidden width={16} height={16} />, badge: shortcutLabel('Mod+K') }]} onNavigate={() => { setNarrowSidebarOpen(false); setPaletteOpen(true); }} threads={[]} onThreadSelect={() => {}}
+      items={settingsOpen || ideView ? [] : [{ id: 'search', label: 'Search chats', icon: <Search aria-hidden width={16} height={16} />, badge: keysFor('palette') ? shortcutLabel(keysFor('palette')!) : undefined }]} onNavigate={() => { setNarrowSidebarOpen(false); setPaletteOpen(true); }} threads={[]} onThreadSelect={() => {}}
       newChatDetail={workspaceName || 'General'} newChatShortcut={shortcutLabel('Mod+N')}
       onNewChat={settingsOpen || ideView ? undefined : () => { setNarrowSidebarOpen(false); chooseProject(workspace); }}
-      content={settingsOpen ? <div className="handwork-settings-rail" ref={setSettingsNavHost} /> : ideView ? <div className="handwork-ide-tree" ref={setIdeTreeHost} /> : <HandworkSidebarContent layout={preferences?.app.sidebarLayout} attention={attentionKinds} projects={projects} sessions={freshChat ? chatRows.filter(chat => chat.id !== shownSession) : chatRows} activeSession={shownSession} runningSession={sessionId} runningSessions={runningSessions} unreadSessions={unreadSessions} queuedSessions={queuedCounts} busy={busy} connecting={working || navigating} disabled={picking || !api} chatDisabled={picking || !api}
+      content={settingsOpen ? <div className="handwork-settings-rail" ref={setSettingsNavHost} /> : ideView ? <div className="handwork-ide-tree" ref={setIdeTreeHost} /> : <HandworkSidebarContent layout={preferences?.app.sidebarLayout} attention={attentionKinds} projects={projects} sessions={freshChat ? chatRows.filter(chat => chat.id !== shownSession) : chatRows} activeSession={shownSession} runningSession={sessionId} runningSessions={runningSessions} unreadSessions={unread} queuedSessions={queuedCounts} busy={busy} connecting={working || navigating} disabled={picking || !api} chatDisabled={picking || !api}
+        preferences={chatPreferences} worktrees={worktreeMap} settleDays={preferences?.app.autoSettleDays} onSettle={(chat, settled) => void settleChat(chat, settled)} onSnooze={(chat, until) => void snoozeChat(chat, until)} onUnread={chat => void updateChatVersions(chat.id, { unread: true }).catch(cause => setError(cleanError(cause)))}
+        onRetitle={chat => void retitleChat(chat)} onFork={chat => void forkChat(chat.id)} onNewWorktree={setWorktreeProject} onRemoveWorktree={setRemovingWorktree} onClone={() => setCloning(true)}
         onDismissIssue={clearIssue} onDeleteProject={project => setProjectToDelete(project)}
         onAdd={openProject} onNewProjectChat={project => chooseProject(project)} onChat={chat => { setNarrowSidebarOpen(false); const item = attention.find(item => item.id === chat.id); if (item) openAttention(item); else openChat(chat); }} openSessions={tabs.map(tab => tab.id)} onClose={closeTab} onPin={chat => void pinChat(chat)} onArchive={(chat, archived) => void archiveChat(chat, archived)}
         onRename={chat => { setChatAction({ kind: "rename", chat }); setChatName(chat.label); setChatActionError(""); }} onDelete={chat => { setChatAction({ kind: "delete", chat }); setChatActionError(""); }} />}
-      footer={<div className="handwork-sidebar-footer-stack"><HandworkProviderUpdates api={api} ready={providersReady} providers={providers.filter(provider => provider.connected).map(provider => provider.id)} /><HandworkUpdate api={api} busy={busy || working || configuring || !!busyProvider} prepareRestart={prepareUpdateRestart} /><div className="handwork-sidebar-footer"><Button variant="ghost" size="sm" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(true)}><IconSettings size={16} /><span data-sidebar-fade>Settings</span></Button><div className="handwork-provider-usage-icons">{providers.filter(provider => provider.connected && ['codex', 'claude'].includes(provider.id)).map(provider => <HandworkSubscriptionUsage key={provider.id} api={api} active provider={provider.id === 'claude' ? 'claude' : 'codex'} compact />)}</div></div></div>} />
+      footer={<div className="handwork-sidebar-footer-stack"><HandworkProviderUpdates api={api} ready={providersReady} providers={providers.filter(provider => provider.connected).map(provider => provider.id)} /><HandworkUpdate api={api} busy={busy || working || configuring || !!busyProvider} prepareRestart={prepareUpdateRestart} /><div className="handwork-sidebar-footer"><Button variant="ghost" size="sm" aria-label="Settings" title="Settings" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(true)}><IconSettings size={16} /><span data-sidebar-fade>Settings</span></Button><div className="handwork-provider-usage-icons"><Button variant="ghost" size="icon-sm" aria-label="Scheduled messages" title="Scheduled messages" onClick={() => { setNarrowSidebarOpen(false); setSettingsSection('scheduled'); setSettingsOpen(true); }}><CalendarClock aria-hidden width={16} height={16} /></Button>{providers.filter(provider => provider.connected && ['codex', 'claude'].includes(provider.id)).map(provider => <HandworkSubscriptionUsage key={provider.id} api={api} active provider={provider.id === 'claude' ? 'claude' : 'codex'} compact />)}</div></div></div>} />
     {/* The floating sidebar arrives as whole cloth, which comes apart to show it. */}
     {peekable && sidebarPeek && <div className="handwork-peek-cloth" aria-hidden><i /><i /><i /></div>}
     <section className="handwork-workspace" aria-label="Conversation workspace" hidden={settingsOpen} data-landing={(landing && !ideView) || undefined} data-fresh={freshChat || undefined}>
@@ -1935,6 +2316,7 @@ export default function HandworkHarness() {
           {/* Three controls: the Changes tab (the panel people reach for most,
               with its live count), a labelled way into the code view, and one
               More menu for everything else, so nothing up here is a riddle. */}
+          <ProjectActionsButton actions={actions} workspace={drawerProject} onRun={runAction} onEdit={action => setEditingAction({ action })} />
           {(showProjectTools || ideView) && <div className="handwork-header-segments" role="group" aria-label="Side panels">
           {ideView && <Button id="handwork-chat-trigger" size="xs" variant="ghost" aria-pressed={ideSide === "chat"} title={`${ideSide === "chat" ? "Hide chat" : "Show chat"} (${shortcutLabel("Mod+J")})`} onClick={toggleIdeChat}>Chat</Button>}
           <ChangesTrigger open={changesOpen} fileCount={projectChangeState.snapshot?.totalFiles ?? 0} added={changesComplete ? addedLines : undefined} removed={changesComplete ? removedLines : undefined} onClick={() => { setChangesOpen(value => !value); setActivityOpen(false); setFilesOpen(false); }} />
@@ -1945,7 +2327,11 @@ export default function HandworkHarness() {
             <MenuPopup align="end" sideOffset={6} className="handwork-header-menu" aria-label="More">
               {!ideView && showProjectTools && <MenuItem onClick={() => { setFilesOpen(value => !value); setChangesOpen(false); setActivityOpen(false); }}><FolderTree aria-hidden />Files{filesOpen && <Check aria-hidden className="handwork-header-menu-on" />}</MenuItem>}
               {(showProjectTools || ideView) && <MenuItem onClick={() => { setActivityOpen(value => !value || filesOpen || changesOpen); setChangesOpen(false); setFilesOpen(false); }}><Activity aria-hidden />Activity{activityOpen && !filesOpen && !changesOpen && <Check aria-hidden className="handwork-header-menu-on" />}</MenuItem>}
-              {!ideView && <>{(showProjectTools) && <MenuSeparator />}<MenuItem disabled={!api || !sessionId || !!pendingChat} onClick={() => setDetailsOpen(true)}><Info aria-hidden />Chat details<MenuShortcut>{shortcutLabel("Mod+I")}</MenuShortcut></MenuItem></>}
+              <MenuSeparator />
+              {(['browser', 'github', 'side'] as const).map(panel => <MenuItem key={panel} disabled={panel === 'side' ? !sessionId : panel === 'github' && !changesProject} onClick={() => openTool(panel, true)}>{panel === 'browser' ? <Globe aria-hidden /> : panel === 'github' ? <GitPullRequest aria-hidden /> : <MessagesSquare aria-hidden />}{TOOL_TITLES[panel]}{toolPanel === panel ? <Check aria-hidden className="handwork-header-menu-on" /> : keysFor(panel === 'side' ? 'side-chat' : panel) && !(ideView && panel === 'github') && <MenuShortcut>{shortcutLabel(keysFor(panel === 'side' ? 'side-chat' : panel)!)}</MenuShortcut>}</MenuItem>)}
+              {drawerProject && !ideView && <MenuItem onClick={() => setTerminalOpen(open => !open)}><SquareTerminal aria-hidden />Terminal{terminalOpen ? <Check aria-hidden className="handwork-header-menu-on" /> : keysFor('terminal') && <MenuShortcut>{shortcutLabel(keysFor('terminal')!)}</MenuShortcut>}</MenuItem>}
+              {drawerProject && !actions.length && <MenuItem onClick={() => setEditingAction({})}><IconPlus size={16} />Add a project action…</MenuItem>}
+              {!ideView && <>{<MenuSeparator />}<MenuItem disabled={!api || !sessionId || !!pendingChat} onClick={() => setDetailsOpen(true)}><Info aria-hidden />Chat details<MenuShortcut>{shortcutLabel("Mod+I")}</MenuShortcut></MenuItem></>}
             </MenuPopup>
           </Menu>
         </div>}
@@ -1979,12 +2365,12 @@ export default function HandworkHarness() {
       {landing && !ideView && <HandworkResume items={resume} disabled={picking || !api} onOpen={id => { const item = attention.find(entry => entry.id === id); const chat = recents.find(entry => entry.id === id); if (item) openAttention(item); else if (chat) openChat(chat); }} />}</>}>
         {(writable ? !firstMessage : !pendingChat && conversation.entries.length === 0) && <div className="handwork-empty" data-kind={workspaceName ? 'project' : 'general'}>
           <HandworkHeadline page={noProvider ? 'connect' : failedOpen ? `failed ${greetingProject}` : greetingProject} ready={noProvider || !!failedOpen || !greetingProject || landingDirty !== undefined}
-            line={noProvider ? 'Connect a model to begin.' : failedOpen ? 'That didn’t open.' : landingLine({ project: greetingProject ? projectName(greetingProject) : '', changes: landingDirty, attention: attention.filter(item => item.id !== shownSession), unread: [...unreadSessions].filter(id => id !== shownSession).length })} />
+            line={noProvider ? 'Connect a model to begin.' : failedOpen ? 'That didn’t open.' : landingLine({ project: greetingProject ? projectName(homeOf(greetingProject)) : '', changes: landingDirty, attention: attention.filter(item => item.id !== shownSession), unread: [...unreadSessions].filter(id => id !== shownSession).length })} />
           {!sessionId && !writable && !noProvider && <>{working ? <p role="status">{workspaceName ? "Connecting to your project…" : "Starting your chat…"}</p> : <><p>{failedOpen ? failedOpen : workspaceName ? "Reconnect to continue working with your code." : "Ask a question or attach a file to get started."}</p><Button disabled={!api || blocked} variant="outline" size="sm" onClick={() => void sessionAction(workspace ? "connect" : "chat")}>{workspace ? "Reconnect" : "New chat"}</Button></>}</>}
         </div>}
         {readingChat && <div className="handwork-reading" role="status"><span className="sr-only">Opening chat…</span><i data-side="user" /><i /><i /><i /><i data-side="user" /><i /><i /></div>}
         {(shownConversation.entries.length > 0 || shownConversation.recovery) && <HandworkTranscript entries={shownConversation.entries} busy={busy || working || !!pendingChat} onSend={send} onEdit={editMessage}
-          recovery={shownConversation.recovery} canContinue={shownConversation.canContinue} onContinue={() => void continueResponse()} continuationDisabled={blocked || !api || !sessionId || !!pendingChat}
+          recovery={shownConversation.recovery} display={preferences?.app.toolDisplay} checkpoints={turnCheckpoints} onCheckpoint={api && !pendingChat ? setCheckpointRequest : undefined} onFork={api && !pendingChat && sessionId ? turn => void forkChat(sessionId, turn) : undefined} canContinue={shownConversation.canContinue} onContinue={() => void continueResponse()} continuationDisabled={blocked || !api || !sessionId || !!pendingChat}
           onRetry={canRegenerate && !pendingChat && !blocked ? () => void retryLast() : undefined} versionFor={versionFor}
           workspace={showProjectTools ? workspace : undefined} onOpenFile={openFileTarget} onRevealFile={target => void api?.revealFile(target).catch(cause => setError((cause instanceof Error ? cause.message : String(cause)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "")))} />}
         {(pendingChat ? [] : permissions).map(permission => <div key={permission.id} data-attention="approval"><HandworkApproval permission={permission} answering={answering}
@@ -1992,14 +2378,18 @@ export default function HandworkHarness() {
         {writable && firstMessage && <div className="handwork-loading"><LoadingState label="Starting chat…" /></div>}
         {busy && !pendingChat && <div className="handwork-loading"><HandworkLoom key={shownSession} entries={shownConversation.entries.slice(shownConversation.entries.findLastIndex(entry => entry.kind === 'user') + 1)} project={activeChat?.workspace ?? workspace} waiting={permissions.length > 0} label={permissions.length ? 'Waiting for your approval' : undefined} /></div>}
       </HandworkConversation>
-      {(showProjectTools || activityRequested) && (ideView ? changesOpen || activityOpen : filesOpen || changesOpen || activityOpen && (tools.length > 0 || activityRequested)) && <>{!ideView && <ResizeHandle className="handwork-review-resize" orientation="vertical" direction={-1} label="Resize panel" min={300}
+      {(showProjectTools || activityRequested || toolShown) && (ideView ? changesOpen || activityOpen || toolShown : toolShown || filesOpen || changesOpen || activityOpen && (tools.length > 0 || activityRequested)) && <>{!ideView && <ResizeHandle className="handwork-review-resize" orientation="vertical" direction={-1} label="Resize panel" min={300}
           max={() => (reviewPanel.current?.parentElement?.clientWidth ?? 1200) - 360}
           measure={() => reviewPanel.current?.getBoundingClientRect().width} onResize={setReviewWidth} />}
-      <aside id="handwork-review-panel" ref={reviewPanel} tabIndex={-1} className="handwork-review-panel" data-panel={filesOpen && !ideView ? "files" : changesOpen ? "changes" : "activity"} data-sized={reviewWidth && !ideView ? "" : undefined} style={reviewWidth && !ideView ? { "--handwork-review-width": `${reviewWidth}px` } as CSSProperties : undefined} aria-label={changesOpen ? "Changes" : "Activity"} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeReviewPanel(); } }}>
-        {(!filesOpen || ideView) && <div className="handwork-panel-header"><h2>{changesOpen ? "Changes" : "Activity"}</h2><div className="handwork-panel-actions">{changesOpen && !!workspace && <Button size="icon-sm" variant="link" aria-label="Refresh project changes" title="Refresh project changes" disabled={projectChangeState.loading} onClick={projectChangeState.refresh}><RefreshCw size={14} aria-hidden /></Button>}<Button size="icon-sm" variant="ghost" aria-label="Close panel" title="Close panel (Escape)" onClick={closeReviewPanel}><IconClose size={16} /></Button></div></div>}
-        <div className="handwork-panel-content">{filesOpen && !ideView ? <HandworkWorkbench api={api} workspace={chatProject} request={workbenchRequest} onClose={closeReviewPanel} refresh={replies} /> : changesOpen ? <HandworkChanges modelLabel={currentModel ? modelDisplayName(currentModel.options.find(choice => choice.value === currentModel.currentValue)?.name ?? currentModel.currentValue) : undefined} modelPending={configuring || navigating} onWrite={api ? async () => { await configTail.current; return api.gitCommitMessage(changesProject); } : undefined} key={changesProject} api={api} workspace={changesProject} snapshot={projectChangeState.snapshot} loading={projectChangeState.loading} error={projectChangeState.error} onChanged={projectChangeState.refresh} /> : <HandworkActivity entries={shownConversation.entries} workspaceName={workspaceName} used={shownUsage.used} capacity={shownUsage.capacity} />}</div>
+      <aside id="handwork-review-panel" ref={reviewPanel} tabIndex={-1} className="handwork-review-panel" data-panel={toolShown || (filesOpen && !ideView ? "files" : changesOpen ? "changes" : "activity")} data-sized={reviewWidth && !ideView ? "" : undefined} style={reviewWidth && !ideView ? { "--handwork-review-width": `${reviewWidth}px` } as CSSProperties : undefined} aria-label={toolShown ? TOOL_TITLES[toolShown] : changesOpen ? "Changes" : "Activity"} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeReviewPanel(); } }}>
+        {(!filesOpen || ideView) && <div className="handwork-panel-header"><h2>{toolShown ? TOOL_TITLES[toolShown] : changesOpen ? "Changes" : "Activity"}</h2><div className="handwork-panel-actions">{changesOpen && !!workspace && <Button size="icon-sm" variant="link" aria-label="Refresh project changes" title="Refresh project changes" disabled={projectChangeState.loading} onClick={projectChangeState.refresh}><RefreshCw size={14} aria-hidden /></Button>}<Button size="icon-sm" variant="ghost" aria-label="Close panel" title="Close panel (Escape)" onClick={closeReviewPanel}><IconClose size={16} /></Button></div></div>}
+        <ReviewNotes.Provider value={reviewNotes}><div className="handwork-panel-content">{toolShown === 'browser' && api ? <HandworkBrowser api={api} state={browser} hidden={settingsOpen || onboarding || paletteOpen} onAttach={file => stageFiles([file])} onInsert={insertDraft} />
+          : toolShown === 'github' && api ? changesProject ? <HandworkGitHub key={changesProject} api={api} workspace={changesProject} branch={landingBranch?.workspace === changesProject ? landingBranch.branch : undefined} onAsk={insertDraft} onNotice={setNotice} /> : <p className="handwork-changes-empty" data-page="">Open a project to see its pull requests and issues.</p>
+          : toolShown === 'side' && api ? <HandworkSideChat key={shownSession} api={api} parent={sessionId} seed={sideSeed} disabled={!sessionId || !!pendingChat} onTurn={(id, question) => followBackground(api, id, question !== null, question ?? '', '', true)} onOpenChat={id => { closeReviewPanel(); void updateChatVersions(id, { side: false }).catch(() => {}); openChat({ id, label: chatPreferences[id]?.title || 'Side chat', workspace }); }} />
+          : filesOpen && !ideView ? <HandworkWorkbench api={api} workspace={chatProject} request={workbenchRequest} onClose={closeReviewPanel} refresh={replies} /> : changesOpen ? <HandworkChanges modelLabel={currentModel ? modelDisplayName(currentModel.options.find(choice => choice.value === currentModel.currentValue)?.name ?? currentModel.currentValue) : undefined} modelPending={configuring || navigating} onWrite={api ? async () => { await configTail.current; return api.gitCommitMessage(changesProject); } : undefined} key={changesProject} api={api} workspace={changesProject} snapshot={projectChangeState.snapshot} loading={projectChangeState.loading} error={projectChangeState.error} onChanged={projectChangeState.refresh} /> : <HandworkActivity entries={shownConversation.entries} workspaceName={workspaceName} used={shownUsage.used} capacity={shownUsage.capacity} />}</div></ReviewNotes.Provider>
       </aside></>}
       </div>
+      {terminalOpen && api && drawerProject && <HandworkTerminalDrawer key={drawerProject} api={api} workspace={drawerProject} request={terminalRun} onClose={() => setTerminalOpen(false)} onError={message => setError(message)} />}
       {/* Last, so the header stays the panel's first child; it paints behind everything. */}
       <HandworkCloth open={landing && !ideView} project={ideView ? ideProject : landing ? greetingProject : activeChat?.workspace ?? workspace} written={draft.length} attached={attachments.length} busy={busy || working && !!firstMessage} header={ideView ? IDE_CLOTH : undefined} />
     </section>
@@ -2010,7 +2400,24 @@ export default function HandworkHarness() {
       const temporary = activeSession.current;
       if (previous && conversation.entries.length) { await sessionAction('load', previous); if (activeSession.current === previous) setTabs(current => current.filter(tab => tab.id !== temporary)); }
     }} open={settingsOpen} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} providers={providers} providersReady={providersReady} busyProvider={busyProvider} error={providerError}
-      onConnect={(id, key) => providerAction("connect", id, key)} onSignIn={id => providerAction("signIn", id)} onDisconnect={id => providerAction("disconnect", id)} onUse={id => void useProvider(id)} currentProvider={provider?.currentValue} onShowShortcuts={() => setShortcutsOpen(true)} onRestored={result => void afterRestore(result)} />
+      onConnect={(id, key) => providerAction("connect", id, key)} onSignIn={id => providerAction("signIn", id)} onDisconnect={id => providerAction("disconnect", id)} onUse={id => void useProvider(id)} currentProvider={provider?.currentValue} onShowShortcuts={() => setShortcutsOpen(true)} projects={projects} onOpenChat={id => { setSettingsOpen(false); setSettingsSection(undefined); setChatRequest(id); }} onRemoveWorktree={setRemovingWorktree} onRestored={result => void afterRestore(result)} />
+    {api && <>
+      <HandworkSelectionMenu onQuote={value => insertDraft(quoteText(value))} onAside={sessionId ? value => openSide(quoteText(value)) : undefined} />
+      <ProjectActionDialog api={api} workspace={drawerProject} editing={editingAction} onClose={() => setEditingAction(undefined)} onSaved={() => setActionsVersion(value => value + 1)} />
+      <NewWorktreeDialog api={api} project={worktreeProject} onClose={() => setWorktreeProject(undefined)} onCreated={(worktree, setup) => {
+        setWorktrees(current => [...current.filter(item => item.path !== worktree.path), worktree]);
+        openNewTab(worktree.path); setNotice(`Working on ${worktree.branch}.`); focusComposer();
+        if (setup.length) { setTerminalOpen(true); setTerminalRun({ command: setup.map(action => action.command).join(' && '), title: setup.length === 1 ? setup[0].name : 'Set up', workspace: worktree.path, at: Date.now() }); }
+      }} />
+      <RemoveWorktreeDialog api={api} worktree={removingWorktree} onClose={() => setRemovingWorktree(undefined)} onRemoved={(worktree, kept) => {
+        setWorktrees(current => current.filter(item => item.path !== worktree.path));
+        setTabs(current => current.filter(tab => tab.workspace !== worktree.path || tab.id === shownSession));
+        if (workspace === worktree.path) openNewTab(worktree.project);
+        setNotice(kept ?? `Removed the ${worktree.branch} worktree.`);
+      }} />
+      <CloneDialog api={api} open={cloning} step={cloneStep} onClose={() => { setCloning(false); setCloneStep(''); }} onCloned={path => { void api.listProjects().then(setProjects).catch(() => {}); openNewTab(path); }} />
+      <HandworkCheckpointDialog api={api} session={sessionId} request={checkpointRequest} onClose={() => setCheckpointRequest(undefined)} onRestored={restored} onMode={mode => setCheckpointRequest(current => current && { ...current, mode })} />
+    </>}
     {/* Last in the page on purpose: Electron settles drag regions in document order, so this keeps
         every later drag area (the panel header above all) from swallowing the sidebar toggle's hover and clicks. */}
     {api && <div className="handwork-toggle-shield" aria-hidden />}

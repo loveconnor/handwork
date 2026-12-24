@@ -1,5 +1,8 @@
 import { MAX_EDIT_BYTES, validProjectPath } from './project-files.mjs';
 import { validSettingsPatch } from './desktop-settings.mjs';
+import { validAction } from './project-actions.mjs';
+import { validTask } from './scheduler.mjs';
+import { validServer } from './mcp-servers.mjs';
 import { validPromptInput } from './saved-prompts.mjs';
 import { validObjectId, validRefName, validRepositoryPath } from './git-service.mjs';
 import { validVoiceAudio } from './local-voice.mjs';
@@ -43,7 +46,40 @@ const reviewedCommit = value => plain(value, ['repository', 'branch', 'head', 'i
   (value.head === null || /^[0-9a-f]{40,64}$/.test(value.head)) && /^[a-f0-9]{64}$/.test(value.index);
 const pushDestination = value => plain(value, ['remote', 'branch']) && validRefName(value.remote) && validRefName(value.branch);
 const terminalId = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
+const uuid = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+const sessionKey = value => text(value, 512) && /^[a-zA-Z0-9_.:-]+$/.test(value);
+const itemNumber = value => Number.isSafeInteger(value) && value > 0 && value < 1e9;
+const markdown = value => typeof value === 'string' && value.trim().length > 0 && Buffer.byteLength(value) <= 64 * 1024 && !value.includes('\0');
+const optionalMarkdown = value => value === '' || markdown(value);
+const heading = value => text(value, 1024) && value.trim().length > 0 && !/[\x00-\x1f]/.test(value);
+const optionalRef = value => value === undefined || value === '' || validRefName(value);
+const flag = value => typeof value === 'boolean';
+const oneOf = (...values) => value => values.includes(value);
+const bounds = value => value === null || (plain(value, ['x', 'y', 'width', 'height']) && Object.values(value).every(item => Number.isFinite(item) && item >= 0 && item <= 20000));
+const when = value => value === null || (Number.isSafeInteger(value) && value >= -1);
+/** Chat details the person can change: names, pins, and where the chat sits in the sidebar. */
+const chatChanges = {
+  title: value => text(value, 800) && value.trim().length > 0 && value.trim().length <= 200 && !/[\r\n]/.test(value),
+  pinned: flag, archived: flag, unread: flag, side: flag, settledAt: when,
+  // -1 waits until the chat has new activity.
+  snoozedUntil: when, snoozedAt: when,
+};
 const signatures = {
+  listWorktrees: [], createWorktree: [text, value => !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['branch', 'base'].includes(key)) && optionalRef(value.branch) && optionalRef(value.base)],
+  removeWorktree: [text, value => plain(value, ['force', 'deleteBranch']) && flag(value.force) && flag(value.deleteBranch)],
+  listCheckpoints: [sessionKey], checkpointDetails: [sessionKey, uuid], checkpointFileDiff: [sessionKey, uuid, validRepositoryPath, diffContext], restoreCheckpoint: [sessionKey, uuid, oneOf('reply', 'before')],
+  pullRequest: [text], listPullRequests: [text, oneOf('open', 'mine', 'review', 'closed', 'merged')], pullRequestDetails: [text, itemNumber], pullRequestDiff: [text, itemNumber], pullRequestThreads: [text, itemNumber],
+  commentPullRequest: [text, itemNumber, markdown], reviewPullRequest: [text, itemNumber, oneOf('approve', 'changes', 'comment'), optionalMarkdown], mergePullRequest: [text, itemNumber, oneOf('merge', 'squash', 'rebase')],
+  setPullRequestState: [text, itemNumber, oneOf('ready', 'draft', 'close', 'reopen')], checkoutPullRequest: [text, itemNumber], pullRequestBase: [text], pullRequestText: [text, validRefName],
+  createPullRequest: [text, value => plain(value, ['title', 'body', 'base', 'draft']) && heading(value.title) && optionalMarkdown(value.body) && validRefName(value.base) && flag(value.draft)],
+  listIssues: [text, oneOf('open', 'mine', 'closed')], issueDetails: [text, itemNumber], commentIssue: [text, itemNumber, markdown], setIssueState: [text, itemNumber, oneOf('close', 'reopen')], createIssue: [text, heading, optionalMarkdown],
+  listProjectActions: [text], saveProjectAction: [text, validAction], deleteProjectAction: [text, uuid], cloneProject: [value => text(value, 2048)],
+  listScheduledTasks: [], saveScheduledTask: [validTask], deleteScheduledTask: [uuid], runScheduledTaskNow: [uuid],
+  chatTranscript: [sessionKey, value => value === null || (Number.isSafeInteger(value) && value >= 0)], regenerateTitle: [sessionKey], suggestNextPrompt: [sessionKey], startSideChat: [sessionKey, markdown],
+  usageSummary: [value => Number.isSafeInteger(value) && value >= 0], clearUsage: [],
+  listConnections: [], saveConnection: [validServer], setConnectionEnabled: [uuid, flag], deleteConnection: [uuid], runningWork: [], releaseChat: [sessionKey],
+  browserState: [], browserOpen: [value => text(value, 4096), flag], browserSelect: [uuid], browserClose: [uuid], browserAction: [oneOf('back', 'forward', 'reload', 'stop', 'devtools', 'external')],
+  browserPlace: [bounds], browserCapture: [], browserPick: [], browserCancelPick: [], browserTargets: [], browserClearData: [],
   mobileStatus: [], mobileInvite: [], mobileCancelInvite: [], mobileRevoke: [value => text(value, 256)],
   mobileConfigure: [value => plain(value, ['enabled', 'remoteAddress']) && typeof value.enabled === 'boolean' && typeof value.remoteAddress === 'string' && value.remoteAddress.length <= 253],
   windowAction: [value => ['minimize', 'toggle-maximize', 'close', 'state'].includes(value)],
@@ -84,7 +120,7 @@ const signatures = {
   listDrafts: [], moveDraft: [draftKey, value => draftKey(value) && value !== '__proto__'], removeDrafts: [value => Array.isArray(value) && value.length <= 200 && value.every(draftKey)],
   previewFile: [fileTarget], openFile: [fileTarget], revealFile: [fileTarget],
   searchChats: [value => text(value, 800) && value.length <= 200], listPrompts: [], savePrompt: [validPromptInput], deletePrompt: [value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value)], captureScreen: [],
-  updateChat: [(value) => text(value), (value) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0 && Object.keys(value).every(key => key === 'title' ? text(value.title, 800) && value.title.trim().length > 0 && value.title.trim().length <= 200 && !/[\r\n]/.test(value.title) : ['pinned', 'archived'].includes(key) && typeof value[key] === 'boolean')],
+  updateChat: [(value) => text(value), (value) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0 && Object.keys(value).every(key => Object.hasOwn(chatChanges, key) && chatChanges[key](value[key]))],
   getModelPreferences: [], setModelFavorite: [value => value === '' || (text(value, 64) && /^[\w.-]+$/.test(value)), value => text(value, 400) && !/[\x00-\x1f]/.test(value), value => text(value, 400) && !/[\x00-\x1f]/.test(value), value => typeof value === 'boolean'],
   gitState: [text], gitFileDiff: [text, validRepositoryPath, value => ['staged', 'unstaged'].includes(value), diffContext],
   gitStage: [text, repositoryPaths], gitUnstage: [text, repositoryPaths], gitStageAll: [text], gitUnstageAll: [text],

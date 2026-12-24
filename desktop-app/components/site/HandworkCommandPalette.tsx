@@ -147,7 +147,7 @@ export function HandworkCommandPalette({ open, initialPage = '', onOpenChange, a
   const searching = !subpage && trimmed.length >= 2 && messages.status === 'loading';
 
   return <CommandDialog open={open} onOpenChange={onOpenChange}>
-    <CommandDialogContent title="Command palette" className="handwork-chat-search handwork-palette" finalFocus={() => document.querySelector<HTMLElement>('[data-slot="prompt-bar-input"]')}>
+    <CommandDialogContent title="Command palette" className="handwork-chat-search handwork-palette" finalFocus={() => document.querySelector('[data-slot="dialog-popup"][data-open]:not(.handwork-palette)') ? false : document.querySelector<HTMLElement>('[data-slot="prompt-bar-input"]')}>
       <Command key={`${open}-${page}`} items={ids} mode="none" value={query} onValueChange={value => setQuery(value)}>
         <div className="handwork-search-heading">
           {subpage && <Button variant="ghost" size="sm" className="handwork-palette-crumb" aria-label="Back to all commands" onClick={() => { setPage(''); setQuery(''); }}><ChevronLeft aria-hidden width={14} height={14} />{pageLabel}</Button>}

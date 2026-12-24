@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, renameSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, realpathSync } from 'node:fs';
 import { projectSnapshot, generateSuggestions } from './project-suggestions.mjs';
 import { SettingsService } from './settings-service.mjs';
 import { enginePreferences } from './settings-files.mjs';
@@ -67,6 +67,7 @@ import { DraftStore } from './draft-store.mjs';
 import { QueueStore } from './queue-store.mjs';
 import { BACKUP_EXTENSION, BackupService } from './backup.mjs';
 import { FileAccess, TrustedFiles } from './file-access.mjs';
+import { createFeatures, featureMethods } from './feature-methods.mjs';
 import { chatsToMarkdown, describeChat, exportFileName } from './chat-export.mjs';
 
 const sizeLabel = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -118,7 +119,7 @@ export async function localProviderRunning(baseUrl) {
 }
 
 export class DesktopBackend extends EventEmitter {
-  constructor({ binary, settingsService = new SettingsService(), notify = () => {}, projects = new ProjectStore(), chatPreferences = new ChatPreferences(), clientFactory = (options) => new ClaudeClient(options), probe = localProviderRunning, voice = noVoice, attachmentDirectory = path.join(tmpdir(), 'handwork-attachments'), chatDirectory = path.join(settingsService.home || homedir(), '.handwork', 'desktop-chats'), savedPrompts = new SavedPrompts(), chatSearch = new ChatSearchIndex(path.join(settingsService.home || homedir(), '.handwork', 'sessions')), drafts = new DraftStore(), queues = new QueueStore(), trustedFiles = new TrustedFiles(), modelPreferences = new ModelPreferences(), shell = null, codexResets = new CodexResets(), claudeUsageReport = fetchClaudeUsageReport, providerUpdates = new ProviderUpdates({ openExternal: url => shell?.openExternal(url) }) }) {
+  constructor({ binary, settingsService = new SettingsService(), notify = () => {}, projects = new ProjectStore(), chatPreferences = new ChatPreferences(), clientFactory = (options) => new ClaudeClient(options), probe = localProviderRunning, voice = noVoice, attachmentDirectory = path.join(tmpdir(), 'handwork-attachments'), chatDirectory = path.join(settingsService.home || homedir(), '.handwork', 'desktop-chats'), savedPrompts = new SavedPrompts(), chatSearch = new ChatSearchIndex(path.join(settingsService.home || homedir(), '.handwork', 'sessions')), drafts = new DraftStore(), queues = new QueueStore(), trustedFiles = new TrustedFiles(), modelPreferences = new ModelPreferences(), shell = null, codexResets = new CodexResets(), claudeUsageReport = fetchClaudeUsageReport, providerUpdates = new ProviderUpdates({ openExternal: url => shell?.openExternal(url) }), dataDirectory, worktreeDirectory, cipher, gh }) {
     super();
     this.binary = binary;
     this.deletingSessions = new Map();
@@ -168,7 +169,8 @@ export class DesktopBackend extends EventEmitter {
     this.backups = new BackupService({ sessionDirectory: chatSearch.directory, chatDirectory, attachmentDirectory, home: settingsService.home, chatPreferences, savedPrompts, settings: settingsService.settings, modelPreferences, projects, drafts, queues, appVersion: settingsService.version });
     this.trustedFiles = trustedFiles;
     this.modelPreferences = modelPreferences;
-    this.files = new FileAccess({ roots: () => [...this.projects.list(), this.attachmentDirectory, this.chatDirectory], trusted: trustedFiles, shell });
+    this.features = createFeatures(this, { dataDirectory, worktreeDirectory, cipher, gh });
+    this.files = new FileAccess({ roots: () => [...this.projects.list(), ...this.features.worktrees.records().map(item => item.path), this.attachmentDirectory, this.chatDirectory], trusted: trustedFiles, shell });
   }
 
   get prompting() { return [...this.engines].some(engine => engine.prompting || engine.running); }
@@ -208,7 +210,7 @@ export class DesktopBackend extends EventEmitter {
   // Picking files never touches the engine, so it must not wait behind a running prompt.
   /** Git reads and writes act on a project the person has added: the chat's, or the one the IDE view shows. */
   gitProject(workspace) {
-    if (!workspace || (workspace !== this.workspace && !this.projects.list().includes(workspace))) throw new Error('The selected project changed. Refresh its changes.');
+    if (!this.knownProject(workspace)) throw new Error('The selected project changed. Refresh its changes.');
     return workspace;
   }
   gitState(workspace) { return this.git.state(this.gitProject(workspace)); }
@@ -217,7 +219,7 @@ export class DesktopBackend extends EventEmitter {
    * connected to, so switching projects shows that project's files at once.
    */
   workbenchProject(workspace) {
-    if (!workspace || (workspace !== this.workspace && !this.projects.list().includes(workspace))) throw new Error('Add this folder as a project first.');
+    if (!this.knownProject(workspace)) throw new Error('Add this folder as a project first.');
     return workspace;
   }
   listProjectFiles(workspace, directory) { return this.projectFiles.list(this.workbenchProject(workspace), directory); }
@@ -321,7 +323,7 @@ export class DesktopBackend extends EventEmitter {
 
   selectProject(path) {
     return this.exclusive(async () => {
-      if (!this.projects.list().includes(path)) throw new Error('Choose this project with the folder picker first');
+      if (!this.projects.list().includes(path) && !this.features.worktrees.owns(path)) throw new Error('Choose this project with the folder picker first');
       if (!(await stat(path)).isDirectory()) throw new Error('Project folder is unavailable');
       this.selectWorkspace(path);
       return { path };
@@ -452,7 +454,7 @@ export class DesktopBackend extends EventEmitter {
   async createSession(standalone = false, foreground = true) {
     const engine = await this.openEngine(standalone ? '' : this.workspace);
     try {
-      const result = await engine.client.request('session/new', { cwd: engine.directory, mcpServers: [] });
+      const result = await engine.client.request('session/new', { cwd: engine.directory, mcpServers: this.sessionServers(engine.standalone) });
       if (typeof result?.sessionId !== 'string') throw new Error('Invalid session response');
       engine.session = { sessionId: result.sessionId, configOptions: result.configOptions ?? [] };
       const defaults = this.settingsService.snapshot(engine.workspace).effective;
@@ -477,7 +479,7 @@ export class DesktopBackend extends EventEmitter {
       const blocks = promptBlocks(text, prepared);
       if (!blocks.length) throw new Error('Nothing to send');
       this.recordModelUse(engine);
-      return this.runPrompt(engine, { sessionId: engine.session.sessionId, prompt: blocks });
+      return this.runPrompt(engine, { sessionId: engine.session.sessionId, prompt: blocks }, text);
     });
   }
 
@@ -534,14 +536,19 @@ export class DesktopBackend extends EventEmitter {
     });
   }
 
-  async runPrompt(engine, params) {
+  async runPrompt(engine, params, text = '') {
     const { client } = engine;
     const publishRecovery = recovery => this.emit('event', { method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'session_info_update', _meta: { handwork: { modelResponseRecovery: recovery } } } } });
     publishRecovery(null);
     engine.prompting = true;
     engine.cancelling = false;
+    this.emit('prompting', true);
+    let settle, outcome;
     try {
-      const result = await requestWithRecovery(engine, params, {
+      settle = await this.trackPrompt(engine, text);
+      // Stop pressed while files were being recorded: nothing has been sent yet.
+      if (engine.cancelling) { publishRecovery(null); return { stopReason: 'cancelled', recoveryPaused: false }; }
+      const result = outcome = await requestWithRecovery(engine, params, {
         onWaiting: publishRecovery,
       });
       publishRecovery(engine.recovery?.state === 'paused' ? engine.recovery : null);
@@ -557,6 +564,8 @@ export class DesktopBackend extends EventEmitter {
       engine.prompting = false;
       engine.cancelling = false;
       if (!client.closed) client.cancelPermissions();
+      await settle?.(outcome);
+      this.emit('prompting', this.prompting);
     }
   }
 
@@ -645,7 +654,7 @@ export class DesktopBackend extends EventEmitter {
   }
   resetProjectSettings() { const result = this.settingsService.settings.resetProject(this.workspace); this.emit('event', { method: 'desktop/settings', params: result }); return result; }
   getStartup() { return this.settingsService.settings.startup(); }
-  saveStartup(value) { const known = this.projects.list(); if (value.tabs.some(tab => tab.workspace !== '' && !known.includes(tab.workspace))) throw new Error('Unknown startup project'); this.settingsService.settings.saveStartup(value); }
+  saveStartup(value) { const known = [...this.projects.list(), ...this.features.worktrees.records().map(item => item.path)]; if (value.tabs.some(tab => tab.workspace !== '' && !known.includes(tab.workspace))) throw new Error('Unknown startup project'); this.settingsService.settings.saveStartup(value); }
   async settingsInfo() { return this.settingsService.info(this.binary, this.workspace, this.attachmentDirectory, await this.standaloneAttachmentDirectories()); }
   getInstructions(scope) { return this.settingsService.instructions(this.workspace, scope); }
   saveInstructions(scope, text, revision) { return this.settingsService.saveInstructions(this.workspace, scope, text, revision); }
@@ -877,6 +886,7 @@ export class DesktopBackend extends EventEmitter {
       return await this.sessionExclusive(owner, async () => {
         const result = await owner.client.request('session/remove', { sessionId });
         try { this.queues.remove([sessionId]); } catch { /* A leftover queue is ignored for a missing chat. */ }
+        void this.features.checkpoints.remove(sessionId).catch(() => {});
         try { this.chatPreferences.remove(sessionId); }
         catch { this.emit('event', { method: 'desktop/notice', params: { message: 'The chat was deleted, but its local display preferences could not be removed.' } }); }
         if (engine?.session?.sessionId === sessionId) engine.session = null;
@@ -908,6 +918,7 @@ export class DesktopBackend extends EventEmitter {
         });
       }
       catch { return result; /* The new chat still works without a version link. */ }
+      try { this.features.checkpoints.copy(original, result.sessionId); } catch { /* Checkpoints are optional. */ }
       return { ...result, branch };
     });
   }
@@ -950,10 +961,11 @@ export class DesktopBackend extends EventEmitter {
       this.listCachedSessions();
       const saved = this.recentSessions.find(session => session.sessionId === sessionId);
       const workspace = saved?.cwd ?? (await this.readSession(sessionId)).cwd ?? this.workspace;
+      if (this.features.worktrees.directory && workspace.startsWith(this.features.worktrees.directory + path.sep) && !existsSync(workspace)) throw new Error('This chat’s worktree was removed. You can still read the chat, or continue it in a new one from its menu.');
       const engine = await this.openEngine(workspace);
       engine.loadingSessionId = sessionId;
       try {
-        const result = await engine.client.request('session/load', { sessionId, cwd: workspace, mcpServers: [] });
+        const result = await engine.client.request('session/load', { sessionId, cwd: workspace, mcpServers: this.sessionServers(engine.standalone) });
         engine.session = { sessionId, configOptions: result.configOptions ?? [] };
         const savedConfig = this.chatPreferences.list()[sessionId]?.config ?? {};
         // Restore the provider first because it determines the available models.
@@ -1113,6 +1125,7 @@ export class DesktopBackend extends EventEmitter {
 
   dispose() {
     this.disposed = true;
+    this.features.scheduler.stop();
     this.terminals.closeAll();
     this.languageServers.closeAll();
     this.historyClient?.dispose();
@@ -1127,3 +1140,5 @@ export class DesktopBackend extends EventEmitter {
     return Promise.allSettled([...this.children, this.voice.dispose?.()]);
   }
 }
+
+Object.assign(DesktopBackend.prototype, featureMethods);

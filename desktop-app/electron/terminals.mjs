@@ -40,7 +40,7 @@ export class Terminals {
     for (const key of Object.keys(env)) if (key.startsWith('ELECTRON_') || key === 'NODE_OPTIONS') delete env[key];
     const pty = this.spawn(shell.file, shell.args, { name: 'xterm-256color', cols, rows, cwd: cwd || this.env.HOME || homedir(), env });
     const id = randomUUID();
-    const session = { pty, buffer: '', timer: null, history: '' };
+    const session = { pty, buffer: '', timer: null, history: '', cwd };
     this.sessions.set(id, session);
     pty.onData(data => {
       session.buffer += data;

@@ -21,9 +21,9 @@ export function HandworkShortcuts({ open, onOpenChange, preferences, desktop }: 
 }) {
   const [query, setQuery] = useState('');
   useEffect(() => { if (!open) setQuery(''); }, [open]);
-  const groups = useMemo(() => shortcutGroups({ sendKey: preferences?.sendKey, quickEntryShortcut: preferences?.quickEntryShortcut, desktop, mac: isMac })
+  const groups = useMemo(() => shortcutGroups({ sendKey: preferences?.sendKey, quickEntryShortcut: preferences?.quickEntryShortcut, keybindings: preferences?.keybindings, desktop, mac: isMac })
     .map(group => ({ ...group, items: group.items.filter(item => matchScore(`${group.title} ${item.label} ${item.detail ?? ''}`, query.trim())) }))
-    .filter(group => group.items.length), [preferences?.sendKey, preferences?.quickEntryShortcut, desktop, query]);
+    .filter(group => group.items.length), [preferences?.sendKey, preferences?.quickEntryShortcut, preferences?.keybindings, desktop, query]);
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogPopup className="handwork-shortcuts" initialFocus={() => document.getElementById('handwork-shortcut-filter')}>
       <DialogHeader><HandworkDialogCloth fit /><DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>Open this list any time with <kbd>{shortcutLabel('Mod+/')}</kbd> or from the command palette.</DialogDescription></DialogHeader>

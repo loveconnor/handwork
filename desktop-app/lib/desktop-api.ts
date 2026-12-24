@@ -19,6 +19,17 @@ export type DesktopPreferences = {
   keepRunning: boolean;
   /** The editor may run language servers for go-to-definition, hover and type errors. */
   languageServers: boolean;
+  /** Record the project's files around each reply, so its edits can be reviewed and undone. */
+  checkpoints: boolean;
+  /** Offer a likely next message after a reply. Uses the chat's model. */
+  nextPrompt: boolean;
+  /** Keep the computer awake while a reply is running. */
+  keepAwake: boolean;
+  toolDisplay: ToolDisplay;
+  /** Quiet chats settle after this many days; 0 never settles them. */
+  autoSettleDays: number;
+  /** Changed shortcuts by command; an empty string turns one off. */
+  keybindings: Record<string, string>;
   /** The first-run welcome has been seen, finished or skipped. */
   onboarded: boolean;
 };
@@ -79,7 +90,9 @@ export type VoiceStatus = { available: boolean; name?: string; language?: string
 export type ProjectSuggestion = { label: string; prompt: string };
 /** The context window as last reported for a chat: tokens used and the model's limit. */
 export type ChatUsage = { used: number; size?: number; at: number };
-export type ChatPreference = { title?: string; pinned?: boolean; archived?: boolean; branch?: ChatBranch; usage?: ChatUsage };
+export type ChatPreference = { title?: string; pinned?: boolean; archived?: boolean; unread?: boolean;
+  /** Asked beside another chat, so it stays out of the sidebar until opened as its own. */
+  side?: boolean; settledAt?: number | null; snoozedUntil?: number | null; snoozedAt?: number | null; branch?: ChatBranch; usage?: ChatUsage };
 /** A model on a provider, with the name the provider gave it. */
 export type ModelReference = { provider: string; model: string; name: string };
 export type ModelUsage = ModelReference & { count: number; lastUsed: number };
@@ -119,7 +132,100 @@ export type GitCommitDetails = GitCommitSummary & { workspace: string; files: Om
 export type GitBranch = { name: string; oid: string; upstream: string | null; track: string; date: number; subject: string; current: boolean };
 export type GitEvent = { repository: string; operation: GitOperation; phase: 'start' | 'end' | 'progress'; ok?: boolean; step?: string; percent?: number };
 export type MobileStatus = { enabled: boolean; listening: boolean; remoteAddress: string; error?: string; devices: { id: string; name: string }[]; addresses: { host: string; port: number }[] };
+export type Worktree = { path: string; root: string; project: string; repository: string; branch: string; base: string; createdAt: number; missing?: boolean; changes?: number; ahead?: number };
+export type Checkpoint = { id: string; at: number; kind: 'reply' | 'restore'; text: string; repository: string; files: number; added: number; removed: number };
+export type CheckpointFile = { path: string; status: string; added: number; removed: number; binary: boolean };
+export type PullRequestState = 'open' | 'draft' | 'closed' | 'merged';
+export type PullRequestSummary = { number: number; title: string; url: string; state: PullRequestState; author: string; branch: string; base: string; updatedAt: string; review: string; added: number; removed: number; checks: { passed: number; failed: number; pending: number } };
+export type GitHubActivity = { kind: 'comment' | 'review'; state?: string; author: string; body: string; at: string };
+export type PullRequestDetails = PullRequestSummary & { body: string; createdAt: string; mergeable: string; mergeState: string; labels: string[]; checkList: { name: string; workflow: string; state: 'passed' | 'failed' | 'pending' | 'skipped'; url: string }[]; activity: GitHubActivity[]; commits: { oid: string; subject: string; author: string }[] };
+export type PullRequestFile = { path: string; status: string; added: number; removed: number; binary: boolean; patch: string };
+export type PullRequestThread = { id: number; replyTo: number | null; author: string; body: string; path: string; line: number | null; outdated: boolean; at: string; url: string };
+export type PullRequestFilter = 'open' | 'mine' | 'review' | 'closed' | 'merged';
+export type IssueFilter = 'open' | 'mine' | 'closed';
+export type IssueSummary = { number: number; title: string; url: string; state: 'open' | 'closed'; author: string; updatedAt: string; labels: string[]; assignees: string[] };
+export type IssueDetails = IssueSummary & { body: string; createdAt: string; activity: GitHubActivity[] };
+export type ActionIcon = 'play' | 'test' | 'lint' | 'configure' | 'build' | 'debug';
+/** `setup` actions are offered when a worktree is made. `source` is the project file they came from, or `local`. */
+export type ProjectAction = { id: string; name: string; command: string; icon: ActionIcon; setup: boolean; previewUrl?: string; source: string };
+export type TaskSchedule = { kind: 'once'; at: number } | { kind: 'interval'; minutes: number } | { kind: 'daily' | 'weekdays'; time: string } | { kind: 'weekly'; time: string; days: number[] };
+export type TaskRun = { at: number; status: 'running' | 'done' | 'failed' | 'stopped' | 'missed'; sessionId?: string; finishedAt?: number; error?: string };
+export type ScheduledTaskInput = { id?: string; title: string; prompt: string; project: string; schedule: TaskSchedule; enabled: boolean };
+export type ScheduledTask = ScheduledTaskInput & { id: string; createdAt: number; next: number | null; runs: TaskRun[]; running: boolean };
+export type UsageTotals = { replies: number; ms: number; input: number; output: number; cached: number };
+export type UsageSummary = { totals: UsageTotals; unreported: number; first: number | null; days: (UsageTotals & { day: string })[]; models: (UsageTotals & { provider: string; model: string })[]; projects: (UsageTotals & { project: string })[] };
+type ConnectionValue = { name: string; value: string | null };
+export type ConnectionInput = { id?: string; name: string; enabled: boolean } & ({ type: 'stdio'; command: string; args: string[]; env: ConnectionValue[] } | { type: 'http' | 'sse'; url: string; headers: ConnectionValue[] });
+/** Saved secrets come back as null; sending null keeps them. */
+export type Connection = ConnectionInput & { id: string; resolved: boolean; secure: boolean };
+export type RunningWork = { chats: { sessionId: string; workspace: string; title: string; working: boolean; open: boolean }[]; terminals: { id: string; cwd: string; pid: number | null }[] };
+export type BrowserTab = { id: string; url: string; title: string; loading: boolean; back: boolean; forward: boolean; error?: string };
+export type BrowserState = { active: string | null; tabs: BrowserTab[] };
+export type PickedElement = { url: string; title: string; selector: string; tag: string; text: string; html: string; style?: { color: string; background: string; font: string }; image: Attachment | null };
+export type ToolDisplay = 'all' | 'problems' | 'none' | 'zen';
 export interface DesktopAPI {
+  /** Separate checkouts Handwork made, across the person's projects. */
+  listWorktrees(): Promise<Worktree[]>;
+  createWorktree(project: string, options: { branch?: string; base?: string }): Promise<Worktree>;
+  /** Uncommitted changes are only discarded with `force`; a branch is only deleted once merged. */
+  removeWorktree(path: string, options: { force: boolean; deleteBranch: boolean }): Promise<{ removed: boolean; branchKept?: string }>;
+  listCheckpoints(sessionId: string): Promise<Checkpoint[]>;
+  checkpointDetails(sessionId: string, id: string): Promise<Checkpoint & { changes: CheckpointFile[] }>;
+  checkpointFileDiff(sessionId: string, id: string, file: string, context: number): Promise<ProjectFileDiff>;
+  /** `reply` undoes one reply's edits; `before` returns every file to how it was before it. `undo` names the checkpoint that reverses it. */
+  restoreCheckpoint(sessionId: string, id: string, mode: 'reply' | 'before'): Promise<{ files: number; undo?: string }>;
+  pullRequest(workspace: string): Promise<PullRequestSummary | null>;
+  listPullRequests(workspace: string, filter: PullRequestFilter): Promise<PullRequestSummary[]>;
+  pullRequestDetails(workspace: string, number: number): Promise<PullRequestDetails>;
+  pullRequestDiff(workspace: string, number: number): Promise<PullRequestFile[]>;
+  pullRequestThreads(workspace: string, number: number): Promise<PullRequestThread[]>;
+  commentPullRequest(workspace: string, number: number, body: string): Promise<{ ok: true }>;
+  reviewPullRequest(workspace: string, number: number, action: 'approve' | 'changes' | 'comment', body: string): Promise<{ ok: true }>;
+  mergePullRequest(workspace: string, number: number, method: 'merge' | 'squash' | 'rebase'): Promise<{ ok: true }>;
+  setPullRequestState(workspace: string, number: number, state: 'ready' | 'draft' | 'close' | 'reopen'): Promise<{ ok: true }>;
+  checkoutPullRequest(workspace: string, number: number): Promise<{ ok: true }>;
+  pullRequestBase(workspace: string): Promise<string>;
+  pullRequestText(workspace: string, base: string): Promise<{ title: string; body: string }>;
+  createPullRequest(workspace: string, input: { title: string; body: string; base: string; draft: boolean }): Promise<{ url: string; number: number }>;
+  listIssues(workspace: string, filter: IssueFilter): Promise<IssueSummary[]>;
+  issueDetails(workspace: string, number: number): Promise<IssueDetails>;
+  commentIssue(workspace: string, number: number, body: string): Promise<{ ok: true }>;
+  setIssueState(workspace: string, number: number, state: 'close' | 'reopen'): Promise<{ ok: true }>;
+  createIssue(workspace: string, title: string, body: string): Promise<{ url: string; number: number }>;
+  listProjectActions(workspace: string): Promise<{ actions: ProjectAction[]; error?: string }>;
+  saveProjectAction(workspace: string, action: { id?: string; name: string; command: string; icon: ActionIcon; setup: boolean; previewUrl?: string }): Promise<ProjectAction>;
+  deleteProjectAction(workspace: string, id: string): Promise<void>;
+  /** Null when the person cancels the folder picker. Progress arrives as `desktop/clone` events. */
+  cloneProject(address: string): Promise<{ path: string } | null>;
+  listScheduledTasks(): Promise<ScheduledTask[]>;
+  saveScheduledTask(task: ScheduledTaskInput): Promise<ScheduledTask>;
+  deleteScheduledTask(id: string): Promise<void>;
+  runScheduledTaskNow(id: string): Promise<{ sessionId: string }>;
+  /** The chat as Markdown another chat can read, up to the reply to user turn `turn`. */
+  chatTranscript(sessionId: string, turn: number | null): Promise<{ title: string; text: string }>;
+  regenerateTitle(sessionId: string): Promise<{ title: string }>;
+  suggestNextPrompt(sessionId: string): Promise<{ text: string }>;
+  startSideChat(sessionId: string, text: string): Promise<SessionResult>;
+  usageSummary(since: number): Promise<UsageSummary>;
+  clearUsage(): Promise<void>;
+  listConnections(): Promise<Connection[]>;
+  saveConnection(server: ConnectionInput): Promise<Connection[]>;
+  setConnectionEnabled(id: string, enabled: boolean): Promise<Connection[]>;
+  deleteConnection(id: string): Promise<Connection[]>;
+  runningWork(): Promise<RunningWork>;
+  releaseChat(sessionId: string): Promise<void>;
+  /** The browser panel's pages are drawn by the app over the space `browserPlace` names; null hides them. */
+  browserState(): Promise<BrowserState>;
+  browserOpen(url: string, newTab: boolean): Promise<BrowserState>;
+  browserSelect(id: string): Promise<BrowserState>;
+  browserClose(id: string): Promise<BrowserState>;
+  browserAction(action: 'back' | 'forward' | 'reload' | 'stop' | 'devtools' | 'external'): Promise<void>;
+  browserPlace(bounds: { x: number; y: number; width: number; height: number } | null): Promise<void>;
+  browserCapture(): Promise<Attachment>;
+  browserPick(): Promise<PickedElement | null>;
+  browserCancelPick(): Promise<void>;
+  browserTargets(): Promise<{ url: string; label: string }[]>;
+  browserClearData(): Promise<void>;
   mobileStatus?: () => Promise<MobileStatus>;
   mobileConfigure?: (options: { enabled: boolean; remoteAddress: string }) => Promise<MobileStatus>;
   mobileInvite?: () => Promise<{ url: string; expires: number }>;
@@ -213,7 +319,7 @@ export interface DesktopAPI {
   quickCapture(): Promise<Attachment | null>;
   quickResize(height: number): Promise<void>;
 
-  updateChat(id: string, changes: Pick<ChatPreference, 'title' | 'pinned' | 'archived'>): Promise<ChatPreference>;
+  updateChat(id: string, changes: Omit<ChatPreference, 'branch' | 'usage'>): Promise<ChatPreference>;
   getModelPreferences(): Promise<ModelPreferences>;
   setModelFavorite(provider: string, model: string, name: string, favorite: boolean): Promise<ModelPreferences>;
   projectSuggestions(): Promise<ProjectSuggestion[]>;

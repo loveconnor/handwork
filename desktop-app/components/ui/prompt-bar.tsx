@@ -94,7 +94,7 @@ const smallText =
   "[font-size:var(--hui-font-size-small)] [letter-spacing:var(--hui-letter-spacing-small)] [line-height:var(--hui-line-height-small)]"
 
 type Suggestion = {
-  kind: "mention" | "command"
+  kind: "mention" | "reference" | "command"
   /** Where the trigger character sits in the text. */
   start: number
   query: string
@@ -102,11 +102,13 @@ type Suggestion = {
 
 /** Finds an `@word` or `/word` that ends at the caret and starts a word. */
 function findSuggestion(text: string, caret: number): Suggestion | null {
-  const match = /(^|\s)([@/])([\w-]*)$/.exec(text.slice(0, caret))
+  const match = /(^|\s)([@/#])([\w./-]*)$/.exec(text.slice(0, caret))
   if (!match) return null
 
+  // A path typed after / is text, not a command.
+  if (match[2] === "/" && /[./]/.test(match[3])) return null
   return {
-    kind: match[2] === "@" ? "mention" : "command",
+    kind: match[2] === "@" ? "mention" : match[2] === "#" ? "reference" : "command",
     start: match.index + match[1].length,
     query: match[3].toLowerCase(),
   }
@@ -150,7 +152,15 @@ export type PromptBarProps = Omit<
   /** Offered after the person types `/`. */
   commands?: PromptBarItem[]
   /** Called when a suggestion is inserted, so you can track what the text refers to. */
-  onItemSelect?: (item: PromptBarItem, kind: "mention" | "command") => void
+  onItemSelect?: (item: PromptBarItem, kind: "mention" | "reference" | "command") => void
+  /** Offered after the person types `#`, such as issues. */
+  references?: PromptBarItem[]
+  /** What is being looked up, so the application can load matches. Null when nothing is. */
+  onSuggestionQuery?: (query: { kind: "mention" | "reference" | "command"; text: string } | null) => void
+  /** Suggested text shown in an empty field; Tab takes it. */
+  suggestedText?: string
+  /** Runs before the bar's own keys while no suggestions are open. Return true when handled. */
+  onInputKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean
   /** Passing models adds the model menu. */
   models?: PromptBarModel[]
   model?: string
@@ -192,6 +202,10 @@ function PromptBar({
   mentions,
   commands,
   onItemSelect,
+  references,
+  onSuggestionQuery,
+  suggestedText,
+  onInputKey,
   models,
   model: modelProp,
   defaultModel,
@@ -237,19 +251,24 @@ function PromptBar({
   const pendingCaret = React.useRef<number | null>(null)
   const listId = React.useId()
 
-  const hasSuggestions = Boolean(mentions?.length || commands?.length)
+  const hasSuggestions = Boolean(mentions?.length || references?.length || commands?.length)
   const suggestion = dismissedAt === value ? null : findSuggestion(value, caret)
-  const source = suggestion?.kind === "mention" ? mentions : commands
+  const source = suggestion?.kind === "mention" ? mentions : suggestion?.kind === "reference" ? references : commands
   const matches = React.useMemo(() => {
     if (!suggestion || !source?.length) return []
     return source.filter((item) => {
       const label = item.label.toLowerCase()
-      return suggestion.kind === "mention"
-        ? label.includes(suggestion.query)
+      return suggestion.kind !== "command"
+        ? label.includes(suggestion.query) || !!item.description?.toLowerCase().includes(suggestion.query)
         : label.startsWith(suggestion.query)
     })
   }, [suggestion, source])
   const isMenuOpen = Boolean(suggestion && source?.length)
+  const lookup = suggestion ? `${suggestion.kind} ${suggestion.query}` : ""
+  React.useEffect(() => {
+    onSuggestionQuery?.(suggestion ? { kind: suggestion.kind, text: suggestion.query } : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookup])
   const enabledMatches = matches.filter(item => !item.disabled)
   const activeItem = enabledMatches[Math.min(activeIndex, enabledMatches.length - 1)]
 
@@ -290,7 +309,7 @@ function PromptBar({
   const insertItem = (item: PromptBarItem) => {
     if (!suggestion || item.disabled) return
 
-    const trigger = suggestion.kind === "mention" ? "@" : "/"
+    const trigger = suggestion.kind === "mention" ? "@" : suggestion.kind === "reference" ? "#" : "/"
     const inserted = `${trigger}${item.label} `
     const nextCaret = suggestion.start + inserted.length
     pendingCaret.current = nextCaret
@@ -350,6 +369,13 @@ function PromptBar({
       }
     }
 
+    if (onInputKey?.(event)) { event.preventDefault(); return }
+    if (event.key === "Tab" && !event.shiftKey && suggestedText && value === "") {
+      event.preventDefault()
+      pendingCaret.current = suggestedText.length
+      changeValue(suggestedText, suggestedText.length)
+      return
+    }
     if (event.key === "Enter" && !event.shiftKey && (sendKey === "enter" || event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       send()
@@ -382,7 +408,7 @@ function PromptBar({
             <div
               id={listId}
               role="listbox"
-              aria-label={suggestion?.kind === "mention" ? labels.mentions : labels.commands}
+              aria-label={suggestion?.kind === "mention" ? labels.mentions : suggestion?.kind === "reference" ? "Issues and pull requests" : labels.commands}
             >
               {matches.map((item) => {
                 const isActive = item === activeItem
@@ -390,6 +416,7 @@ function PromptBar({
                   <HoverTooltip key={item.id} content={item.disabled ? item.hint : undefined}><div
 
                     id={optionId(item)}
+                    data-kind={item.id.includes(":") ? item.id.slice(0, item.id.indexOf(":")) : undefined}
                     role="option"
                     aria-selected={isActive}
                     aria-disabled={item.disabled || undefined}
@@ -493,7 +520,8 @@ function PromptBar({
           data-slot="prompt-bar-input"
           value={value}
           disabled={disabled}
-          placeholder={placeholder}
+          placeholder={suggestedText ? `${suggestedText}  ⇥` : placeholder}
+          data-suggested={suggestedText && !value ? "" : undefined}
           aria-label={labels.prompt}
           // A textarea cannot take the combobox role, so it stays a text box that
           // points at the list and its active option.

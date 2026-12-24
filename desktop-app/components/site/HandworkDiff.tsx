@@ -1,16 +1,32 @@
 "use client";
 
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { useState } from 'react';
+import { createContext, Fragment, useContext, useState } from 'react';
 import { SyntaxLine, useSyntax } from 'honestui/syntax/react';
 import { Button } from '@/components/ui/button';
-import { ArrowDown, ArrowUp, FoldVertical, TextWrap, UnfoldVertical } from 'honestui/icons';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowDown, ArrowUp, FoldVertical, Plus, TextWrap, UnfoldVertical, X } from 'honestui/icons';
 import type { ProjectFileDiff } from '@/lib/desktop-api';
 import type { FileStatus } from '@/lib/git-format';
+import type { DiffComment } from '@/lib/composer-tools';
 
 type ReviewLine =
   | { kind: 'context' | 'added' | 'removed'; text: string; oldLine?: number; newLine?: number }
   | { kind: 'hunk'; text: string; context: string; hiddenAbove: boolean };
+
+/** Notes the person leaves on diff lines, sent to the chat with their next message. */
+export const ReviewNotes = createContext<{ notes: DiffComment[]; add: (note: Omit<DiffComment, 'id'>) => void; remove: (id: string) => void } | null>(null);
+
+function NoteEditor({ onSave, onCancel }: { onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState('');
+  return <div className="handwork-diff-note" data-editing>
+    <Textarea autoFocus rows={2} aria-label="Note on this line" placeholder="What should change here?" value={text} onChange={event => setText(event.target.value)} onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); }
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && text.trim()) { event.preventDefault(); onSave(text.trim()); }
+    }} />
+    <div><Button size="xs" variant="ghost" onClick={onCancel}>Cancel</Button><Button size="xs" disabled={!text.trim()} onClick={() => onSave(text.trim())}>Add note</Button></div>
+  </div>;
+}
 
 export const DEFAULT_CONTEXT = 3, EXPAND_STEP = 20, FULL_FILE = 1000000;
 
@@ -29,6 +45,8 @@ export function ChangeCounts({ added, removed }: { added: number; removed: numbe
 
 function DiffBody({ lines, path, wrap, onExpand }: { lines: ReviewLine[]; path: string; wrap: boolean; onExpand?: () => void }) {
   const [visible, setVisible] = useState(400);
+  const review = useContext(ReviewNotes);
+  const [noting, setNoting] = useState<number>();
   const shown = lines.slice(0, visible);
   const extension = path.split('.').at(-1);
   const code = shown.filter(line => line.kind !== 'hunk');
@@ -45,12 +63,19 @@ function DiffBody({ lines, path, wrap, onExpand }: { lines: ReviewLine[]; path: 
         }
         const tokens = syntax?.lines[codeIndex++];
         const sign = line.kind === 'added' ? '+' : line.kind === 'removed' ? '−' : '';
-        return <div key={index} className="handwork-diff-line" data-kind={line.kind} role="row">
+        const lineNumber = line.newLine ?? line.oldLine ?? 0;
+        const notes = review?.notes.filter(note => note.path === path && note.line === lineNumber && note.side === line.kind) ?? [];
+        const row = <div key={index} className="handwork-diff-line" data-kind={line.kind} role="row">
           <span className="handwork-diff-number" role="cell" aria-hidden>{line.oldLine ?? ''}</span>
           <span className="handwork-diff-number" role="cell" aria-hidden>{line.newLine ?? ''}</span>
           <span className="handwork-diff-sign" role="cell" aria-label={line.kind === 'context' ? undefined : line.kind}>{sign}</span>
-          <span className="handwork-diff-code" role="cell">{tokens ? <SyntaxLine tokens={tokens} /> : line.text}{'\n'}</span>
+          <span className="handwork-diff-code" role="cell">{review && <button type="button" className="handwork-diff-add-note" aria-label={`Add a note on line ${lineNumber}`} title="Add a note for the chat" onClick={() => setNoting(noting === index ? undefined : index)}><Plus aria-hidden size={12} /></button>}{tokens ? <SyntaxLine tokens={tokens} /> : line.text}{'\n'}</span>
         </div>;
+        if (!review || (noting !== index && !notes.length)) return row;
+        return <Fragment key={index}>{row}
+          {notes.map(note => <div key={note.id} className="handwork-diff-note"><p>{note.text}</p><Button size="icon-sm" variant="ghost" aria-label="Remove note" title="Remove note" onClick={() => review.remove(note.id)}><X aria-hidden /></Button></div>)}
+          {noting === index && <NoteEditor onCancel={() => setNoting(undefined)} onSave={text => { review.add({ path, line: lineNumber, side: line.kind, code: line.text, text }); setNoting(undefined); }} />}
+        </Fragment>;
       })}
     </div>
     {visible < lines.length && <Button className="handwork-diff-more" variant="ghost" size="sm" onClick={() => setVisible(count => count + 400)}>Show {Math.min(400, lines.length - visible).toLocaleString()} more lines</Button>}

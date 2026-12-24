@@ -8,10 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { HandworkCloth } from './HandworkCloth';
-import { Monitor, Palette, Plug, Shield, UserRound, Bell, Database, Info, Smartphone, ArrowLeft } from 'honestui/icons';
+import { Monitor, Palette, Plug, Shield, UserRound, Bell, Database, Info, Smartphone, ArrowLeft, Keyboard, Cable, CalendarClock, ChartColumn, GitBranch } from 'honestui/icons';
 import { ProviderLogo } from './ProviderLogo';
+import { Choice, Row } from './SettingsControls';
+import { ConnectionsSettings, RunningWorkSettings, ScheduledSettings, ShortcutSettings, UsageSettings, WorktreeSettings } from './HandworkFeatureSettings';
 import { HandworkAppearance, Segments } from './HandworkAppearance';
 import { applyAppearance } from '@/lib/appearance';
 import { HandworkBackup } from './HandworkBackup';
@@ -19,14 +20,14 @@ import { HandworkSubscriptionUsage } from './HandworkSubscriptionUsage';
 import { configOptions, type ProviderInfo } from '@/lib/desktop-state';
 import { modelDisplayName } from '@/lib/model-presentation';
 import { shortcutLabel } from '@/lib/saved-prompts';
-import type { DesktopAPI, DesktopPreferences, InstructionsFile, RestoreResult, SettingsInfo, SettingsScope, SettingsSnapshot } from '@/lib/desktop-api';
+import type { DesktopAPI, DesktopPreferences, InstructionsFile, RestoreResult, SettingsInfo, SettingsScope, SettingsSnapshot, Worktree } from '@/lib/desktop-api';
 
 /** The page's title sits on the cloth, which frays above the first row. */
 const SETTINGS_CLOTH = { edge: 172, fray: 26, fold: 12 };
-const sections = [{ id: 'general', label: 'General', icon: Monitor }, { id: 'appearance', label: 'Appearance', icon: Palette }, { id: 'models', label: 'Models & providers', icon: Plug }, { id: 'agent', label: 'Agent & projects', icon: Shield }, { id: 'personalization', label: 'Personalization', icon: UserRound }, { id: 'notifications', label: 'Notifications', icon: Bell }, { id: 'data', label: 'Data & privacy', icon: Database }, { id: 'mobile', label: 'Mobile', icon: Smartphone }, { id: 'about', label: 'About', icon: Info }] as const;
-type Section = typeof sections[number]['id'];
+const sections = [{ id: 'general', label: 'General', icon: Monitor }, { id: 'appearance', label: 'Appearance', icon: Palette }, { id: 'models', label: 'Models & providers', icon: Plug }, { id: 'agent', label: 'Agent & projects', icon: Shield }, { id: 'personalization', label: 'Personalization', icon: UserRound }, { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard }, { id: 'connections', label: 'Connections', icon: Cable }, { id: 'scheduled', label: 'Scheduled', icon: CalendarClock }, { id: 'worktrees', label: 'Worktrees', icon: GitBranch }, { id: 'usage', label: 'Usage', icon: ChartColumn }, { id: 'notifications', label: 'Notifications', icon: Bell }, { id: 'data', label: 'Data & privacy', icon: Database }, { id: 'mobile', label: 'Mobile', icon: Smartphone }, { id: 'about', label: 'About', icon: Info }] as const;
+export type SettingsSection = typeof sections[number]['id'];
 export type SettingsModalProps = {
-  open: boolean; initialSection?: Section; onClose: () => void; providers: ProviderInfo[]; providersReady: boolean;
+  open: boolean; initialSection?: SettingsSection; onClose: () => void; providers: ProviderInfo[]; providersReady: boolean;
   busyProvider?: string; error?: string; api?: DesktopAPI; preferences?: SettingsSnapshot; onPreferences: (value: SettingsSnapshot) => void;
   workspace: string; busy: boolean; hasMessages: boolean; onReconnect: () => Promise<void>;
   onConnect: (provider: string, apiKey: string) => Promise<void> | void;
@@ -35,21 +36,13 @@ export type SettingsModalProps = {
   onUse?: (provider: string) => void; currentProvider?: string;
   onShowShortcuts?: () => void;
   onRestored?: (result: RestoreResult) => void;
+  projects?: string[]; onOpenChat?: (id: string) => void; onRemoveWorktree?: (worktree: Worktree) => void;
   /** Where the section list renders, usually the app sidebar. Without one it sits beside the page. */
   navHost?: HTMLElement | null;
 };
-function Choice({ label, value, items, disabled, onChange }: { label: string; value: string; items: { value: string; label: string }[]; disabled?: boolean; onChange: (value: string) => void }) {
-  return <Select value={value || '__default'} onValueChange={next => { if (next) onChange(next === '__default' ? '' : next); }} disabled={disabled}>
-    <SelectTrigger size="sm" aria-label={label}><SelectValue>{items.find(item => item.value === value)?.label || value || 'Use default'}</SelectValue></SelectTrigger>
-    <SelectContent>{items.map(item => <SelectItem key={item.value || '__default'} value={item.value || '__default'}>{item.label}</SelectItem>)}</SelectContent>
-  </Select>;
-}
 /** A fixed handful of short answers is shown whole; anything longer, or supplied by the engine, stays a select. */
 function Pick(props: Parameters<typeof Choice>[0]) {
   return <Segments aria-label={props.label} value={props.value} items={props.items} disabled={props.disabled} onChange={props.onChange} />;
-}
-function Row({ title, detail, path, children }: { title: string; detail?: ReactNode; path?: string; children: ReactNode }) {
-  return <div className="handwork-setting-row"><div><span className="handwork-setting-title">{title}</span>{detail && <p>{detail}</p>}{path && <p className="handwork-settings-path" title={path}>{path}</p>}</div><div className="handwork-setting-control">{children}</div></div>;
 }
 /** "darwin · arm64" as people say it: "macOS · Apple silicon". */
 function platformLabel(platform: string, architecture: string) {
@@ -65,7 +58,7 @@ const quickEntryShortcuts = [{ value: 'Alt+Space', label: mac ? '⌥ Space' : 'A
 const sizes = Array.from({ length: 10 }, (_, index) => ({ value: String(index + 11), label: `${index + 11} px` }));
 export default function SettingsModal(props: SettingsModalProps) {
   const { open, onClose, navHost, providers, providersReady, busyProvider, error, onConnect, onSignIn, onDisconnect, onUse, currentProvider, api, preferences, onPreferences, workspace, busy, hasMessages, onReconnect } = props;
-  const [section, setSection] = useState<Section>(props.initialSection || 'general');
+  const [section, setSection] = useState<SettingsSection>(props.initialSection || 'general');
   useEffect(() => { if (open && props.initialSection) setSection(props.initialSection); }, [open, props.initialSection]);
   const [scope, setScope] = useState<SettingsScope>('app');
   const [editing, setEditing] = useState(''); const [key, setKey] = useState('');
@@ -156,6 +149,11 @@ export default function SettingsModal(props: SettingsModalProps) {
           <div className="handwork-settings-status" aria-live="polite">{failure ? <span role="alert">{failure}</span> : pending ? pendingLabel || 'Saving…' : message}</div>
           {!api && <p>Open the desktop app to manage settings.</p>}
           {section === 'mobile' && <MobileSettings api={api} />}
+          {api && section === 'shortcuts' && <ShortcutSettings value={preferences?.app.keybindings ?? {}} disabled={disabled} onChange={keybindings => save({ keybindings })} onShowAll={props.onShowShortcuts} />}
+          {api && section === 'connections' && <ConnectionsSettings api={api} />}
+          {api && section === 'scheduled' && <ScheduledSettings api={api} projects={props.projects ?? []} workspace={workspace} onOpenChat={props.onOpenChat} />}
+          {api && section === 'worktrees' && <WorktreeSettings api={api} onRemove={props.onRemoveWorktree} />}
+          {api && section === 'usage' && <UsageSettings api={api} />}
           {section === 'appearance' && <>
             <HandworkAppearance value={preferences?.app} disabled={disabled} onChange={patch => { if (preferences) applyAppearance({ ...preferences.app, ...patch }); save(patch); }} />
             <Row title="Interface text size" detail="Adjust controls and conversation text."><Choice label="Interface text size" value={String(preferences?.app.uiFontSize || 14)} items={sizes} disabled={disabled} onChange={value => save({ uiFontSize: Number(value) })} /></Row>
@@ -165,6 +163,10 @@ export default function SettingsModal(props: SettingsModalProps) {
             {toggle('languageServers', 'Language servers', 'Definitions, hover info, and type errors in the editor. Languages other than TypeScript use servers on this computer, which may run build scripts.')}
             <Row title="Send messages with" detail="Shift + Enter always adds a new line."><Pick label="Send messages with" value={preferences?.app.sendKey || 'enter'} items={[{ value: 'enter', label: 'Enter' }, { value: 'modifier-enter', label: mac ? '⌘ Enter' : 'Ctrl + Enter' }]} disabled={disabled} onChange={value => save({ sendKey: value as DesktopPreferences['sendKey'] })} /></Row>
             <Row title="Sidebar layout" detail={preferences?.app.sidebarLayout === 'status' ? 'Tabs filter chats by what they need, grouped by project.' : 'Every chat under its project.'}><Pick label="Sidebar layout" value={preferences?.app.sidebarLayout || 'projects'} items={[{ value: 'projects', label: 'Project' }, { value: 'status', label: 'Status' }]} disabled={disabled} onChange={value => save({ sidebarLayout: value as DesktopPreferences['sidebarLayout'] })} /></Row>
+            <Row title="Settle quiet chats" detail="In the Status layout, chats you haven’t touched move out of Active. Something new brings them back."><Choice label="Settle quiet chats" value={String(preferences?.app.autoSettleDays ?? 1)} items={[{ value: '1', label: 'After a day' }, { value: '3', label: 'After 3 days' }, { value: '7', label: 'After a week' }, { value: '30', label: 'After a month' }, { value: '0', label: 'Never' }]} disabled={disabled} onChange={value => save({ autoSettleDays: Number(value) })} /></Row>
+            <Row title="Steps in replies" detail={{ all: 'Every step a reply took, folded above it.', problems: 'Only steps that failed.', none: 'No steps. Activity still has them.', zen: 'Just your messages and the replies: no steps, thoughts, or file lists.' }[preferences?.app.toolDisplay ?? 'all']}><Pick label="Steps in replies" value={preferences?.app.toolDisplay ?? 'all'} items={[{ value: 'all', label: 'All' }, { value: 'problems', label: 'Problems' }, { value: 'none', label: 'None' }, { value: 'zen', label: 'Zen' }]} disabled={disabled} onChange={value => save({ toolDisplay: value as DesktopPreferences['toolDisplay'] })} /></Row>
+            {toggle('nextPrompt', 'Suggest the next message', 'After a reply, offers what you might ask next. Press Tab to use it. Uses your model in the background.')}
+            {toggle('keepAwake', 'Stay awake while replying', 'Keeps this computer from sleeping until a reply ends.')}
             {toggle('restoreChats', 'Restore open chats', 'Reopen your tabs when Handwork starts.')}
             <Row title="Quick entry shortcut" detail="Open a small composer from any app. What you send starts a new chat."><Choice label="Quick entry shortcut" value={preferences?.app.quickEntryShortcut || 'off'} items={quickEntryShortcuts} disabled={disabled} onChange={value => save({ quickEntryShortcut: value as DesktopPreferences['quickEntryShortcut'] })} /></Row>
             {toggle('keepRunning', 'Keep running when the window is closed', mac ? 'Replies and quick entry keep working. Quit with ⌘Q.' : 'Replies and quick entry keep working. Quit from the notification area.')}
@@ -193,6 +195,7 @@ export default function SettingsModal(props: SettingsModalProps) {
           {section === 'agent' && <>
             {scopeControl}
             <Row title="Default session mode" detail="Ask checks with you first. Code acts within tool permissions."><Pick label="Default session mode" value={effective?.defaultMode || 'code'} items={modes} disabled={disabled || busy} onChange={value => save({ defaultMode: value as 'ask' | 'code' }, scope)} /></Row>
+            {toggle('checkpoints', 'Undo for replies', 'Remembers a Git project’s files around each reply, so you can review and take back what it changed.')}
             <h3>Tool permissions</h3><p className="handwork-settings-note">Applies everywhere unless a more specific rule exists. Reconnect to apply changes.</p>
             {(['read', 'edit', 'bash', 'web_fetch', 'web_search'] as const).map(category => {
               const rules = (scope === 'project' ? info?.enginePreferences.project : info?.enginePreferences.global)?.[category];
@@ -238,6 +241,7 @@ export default function SettingsModal(props: SettingsModalProps) {
             <Row title="Version"><span>{info?.appVersion || 'Loading…'}</span></Row><Row title="Engine"><span>{info ? versionOnly(info.engineVersion) : 'Loading…'}</span></Row><Row title="Platform"><span>{info ? platformLabel(info.platform, info.architecture) : 'Loading…'}</span></Row>
             <Row title="Updates"><Button size="sm" variant="outline" disabled={disabled} onClick={() => void run(async () => { setMessage((await api!.checkUpdates()).message); })}>Check for updates</Button></Row>
             <Row title="Help and release notes"><Button size="sm" variant="ghost" disabled={disabled} onClick={() => void run(() => api!.openSettingsTarget('releases'))}>Releases</Button><Button size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => api!.openSettingsTarget('help'))}>Help</Button></Row>
+            {api && <RunningWorkSettings api={api} onOpenChat={props.onOpenChat} />}
             <h3>Troubleshooting</h3><p className="handwork-settings-note">Test a failing provider in Models & providers. Reconnect a project that stops responding.</p>
             <Row title="Diagnostics" detail="Versions and settings. No keys, paths, or chats."><Button size="sm" variant="outline" disabled={disabled} onClick={() => void run(async () => { await navigator.clipboard.writeText(await api!.diagnostics()); }, 'Diagnostics copied')}>Copy</Button></Row>
             <Row title="Advanced settings" detail="Edit the settings file directly."><Button size="sm" variant="outline" disabled={disabled} onClick={() => void run(() => api!.openSettingsTarget('engineSettings'))}>Open file</Button></Row>
